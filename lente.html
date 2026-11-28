@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#121316">
+<title>Lente</title>
+<link rel="preconnect" href="https://api.scryfall.com">
+<link rel="preconnect" href="https://cards.scryfall.io">
+<link rel="stylesheet" href="lente.css">
+</head>
+<body>
+
+<section id="scan" class="schermo">
+  <video id="video" playsinline muted></video>
+  <div id="fuori-app" hidden>
+    <p>La lettura del nome con la fotocamera funziona nell'app Android. Qui puoi cercare la carta per nome.</p>
+  </div>
+  <div class="comandi-alto">
+    <button id="alfabeto" class="chip" type="button" aria-label="Alfabeto da leggere">ABC</button>
+    <button id="torcia" class="chip" type="button" hidden aria-pressed="false">Torcia</button>
+  </div>
+  <div id="mirino" aria-hidden="true"></div>
+  <p id="stato" class="stato" role="status"></p>
+  <div class="ricerca">
+    <ul id="suggerimenti" hidden></ul>
+    <form id="modulo-ricerca" autocomplete="off">
+      <input id="campo" type="search" enterkeyhint="search" placeholder="Nome della carta" aria-label="Nome della carta">
+      <button type="submit" class="primario">Cerca carta</button>
+    </form>
+  </div>
+</section>
+
+<section id="carta" class="schermo" hidden>
+  <header class="testata">
+    <button class="indietro" type="button" aria-label="Torna alla fotocamera">‹</button>
+    <div class="titoli">
+      <h1 id="carta-nome"></h1>
+      <p id="carta-sotto" class="secondario"></p>
+    </div>
+  </header>
+  <div class="corpo">
+    <div id="oracle" class="oracle"></div>
+    <button id="cambia-testo" class="collegamento" type="button" hidden></button>
+    <h2 class="sezione">Stampe <span id="quante" class="secondario"></span></h2>
+    <p class="secondario nota">Prezzi trend Cardmarket in euro, aggiornati una volta al giorno.</p>
+    <ul id="stampe"></ul>
+    <p id="carta-stato" class="stato-blocco"></p>
+  </div>
+</section>
+
+<section id="stampa" class="schermo" hidden>
+  <header class="testata">
+    <button class="indietro" type="button" aria-label="Torna all'elenco delle stampe">‹</button>
+    <div class="titoli">
+      <h1 id="stampa-nome"></h1>
+      <p id="stampa-sotto" class="secondario"></p>
+    </div>
+  </header>
+  <div class="corpo stampa-corpo">
+    <img id="stampa-img" alt="">
+    <button id="gira" class="collegamento" type="button" hidden>Gira la carta</button>
+    <div class="prezzi">
+      <div><span class="secondario">Trend</span><strong id="p-normale" class="trend"></strong></div>
+      <div><span class="secondario">Foil</span><strong id="p-foil" class="foil"></strong></div>
+    </div>
+    <a id="cardmarket" class="primario largo" target="_blank" rel="noopener">Apri su Cardmarket</a>
+  </div>
+</section>
+
+<script src="lente.js"></script>
+</body>
+</html>

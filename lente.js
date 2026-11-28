@@ -1,0 +1,558 @@
+'use strict';
+
+const SCRYFALL = 'https://api.scryfall.com';
+const INDICE_URL = 'lente-nomi.json';
+const LINGUE = {
+  en: 'inglese', it: 'italiano', fr: 'francese', de: 'tedesco', es: 'spagnolo',
+  pt: 'portoghese', ja: 'giapponese', ko: 'coreano', zhs: 'cinese semplificato',
+  zht: 'cinese tradizionale',
+};
+const ALFABETI = [
+  { id: 'LATIN', etichetta: 'ABC', nome: 'latino' },
+  { id: 'JAPANESE', etichetta: '日本', nome: 'giapponese' },
+  { id: 'CHINESE', etichetta: '中文', nome: 'cinese' },
+  { id: 'KOREAN', etichetta: '한글', nome: 'coreano' },
+];
+const SOGLIA = 0.8;          // somiglianza minima fra testo letto e nome
+const PAUSA_LETTURA = 300;   // ms fra una lettura e la successiva
+
+const $ = (id) => document.getElementById(id);
+const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+
+function nativo() {
+  return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+}
+function plugin(nome) {
+  return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[nome];
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+/* ------------------------------------------------------------------ */
+/* Indice dei nomi                                                     */
+/* ------------------------------------------------------------------ */
+
+const CJK = /[぀-ヿ㐀-鿿豈-﫿가-힯ᄀ-ᇿ]/;
+
+function chiave(s) {
+  let k = s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[’'`´]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (CJK.test(k)) k = k.replace(/ /g, '');
+  return k;
+}
+function maschera(k) {
+  let m = 0;
+  for (let i = 0; i < k.length; i++) m |= 1 << (k.charCodeAt(i) % 31);
+  return m;
+}
+function bit(x) {
+  x -= (x >>> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+const indice = { pronto: false, en: [], voci: [], esatti: new Map(), perLung: new Map(), v: '' };
+
+function costruisciIndice(dati) {
+  indice.en = dati.en;
+  indice.v = dati.v;
+  const voci = [];
+  dati.en.forEach((n, i) => voci.push({ n, e: i, l: 'en' }));
+  for (const [n, e, l] of dati.f) voci.push({ n, e, l });
+  for (let i = 0; i < voci.length; i++) {
+    const v = voci[i];
+    v.k = chiave(v.n);
+    v.m = maschera(v.k);
+    if (!indice.esatti.has(v.k)) indice.esatti.set(v.k, i);
+    let a = indice.perLung.get(v.k.length);
+    if (!a) indice.perLung.set(v.k.length, a = []);
+    a.push(i);
+  }
+  indice.voci = voci;
+  indice.pronto = true;
+}
+
+async function caricaIndice() {
+  let dati;
+  try {
+    const r = await fetch(INDICE_URL, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status);
+    if ('caches' in window) caches.open('lente').then((c) => c.put(INDICE_URL, r.clone())).catch(() => {});
+    dati = await r.json();
+  } catch (e) {
+    const c = 'caches' in window && await caches.match(INDICE_URL);
+    if (!c) throw e;
+    dati = await c.json();
+  }
+  costruisciIndice(dati);
+}
+
+let riga0 = new Int32Array(64), riga1 = new Int32Array(64);
+function distanza(a, b, max) {
+  const la = a.length, lb = b.length;
+  if (Math.abs(la - lb) > max) return max + 1;
+  if (riga0.length <= lb) { riga0 = new Int32Array(lb + 1); riga1 = new Int32Array(lb + 1); }
+  let prev = riga0, cur = riga1;
+  for (let j = 0; j <= lb; j++) prev[j] = j;
+  for (let i = 1; i <= la; i++) {
+    cur[0] = i;
+    let minimo = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lb; j++) {
+      let v = prev[j - 1] + (ca === b.charCodeAt(j - 1) ? 0 : 1);
+      if (prev[j] + 1 < v) v = prev[j] + 1;
+      if (cur[j - 1] + 1 < v) v = cur[j - 1] + 1;
+      cur[j] = v;
+      if (v < minimo) minimo = v;
+    }
+    if (minimo > max) return max + 1;
+    const t = prev; prev = cur; cur = t;
+  }
+  return prev[lb];
+}
+
+/** Voci il cui nome somiglia a k (chiave gia' normalizzata), dalla piu' simile. */
+function somiglianti(k, quante) {
+  if (k.length < (CJK.test(k) ? 2 : 3)) return [];
+  const es = indice.esatti.get(k);
+  if (es !== undefined) return [{ i: es, s: 1 }];
+  const max = Math.max(1, Math.floor(k.length * 0.2));
+  const m = maschera(k);
+  const out = [];
+  for (let L = k.length - max; L <= k.length + max; L++) {
+    const a = indice.perLung.get(L);
+    if (!a) continue;
+    for (const i of a) {
+      const v = indice.voci[i];
+      if (bit(v.m ^ m) > 2 * max) continue;
+      const d = distanza(k, v.k, max);
+      if (d <= max) out.push({ i, s: 1 - d / Math.max(k.length, v.k.length) });
+    }
+  }
+  out.sort((x, y) => y.s - x.s);
+  return out.slice(0, quante);
+}
+
+/** Per la ricerca scritta: prima i nomi che iniziano cosi', poi quelli che lo contengono, poi i simili. */
+function suggerisci(testo, quanti = 6) {
+  const k = chiave(testo);
+  if (k.length < 2) return [];
+  const visti = new Set(), out = [];
+  const aggiungi = (i) => {
+    const v = indice.voci[i], id = v.e + '|' + v.n;
+    if (!visti.has(id) && out.length < quanti) { visti.add(id); out.push(v); }
+  };
+  const inizio = [], dentro = [];
+  for (let i = 0; i < indice.voci.length; i++) {
+    const vk = indice.voci[i].k;
+    if (vk.startsWith(k)) inizio.push(i);
+    else if (k.length >= 3 && vk.includes(' ' + k)) dentro.push(i);
+  }
+  const corti = (a, b) => indice.voci[a].k.length - indice.voci[b].k.length;
+  inizio.sort(corti).forEach(aggiungi);
+  dentro.sort(corti).forEach(aggiungi);
+  if (out.length < quanti) somiglianti(k, quanti).forEach((r) => aggiungi(r.i));
+  return out;
+}
+
+/** Il nome di carta migliore fra le righe lette dall'OCR. */
+function nomeDaRighe(righe) {
+  let meglio = null;
+  for (const riga of righe) {
+    const parole = chiave(riga).split(' ').filter(Boolean);
+    // La riga del nome puo' portarsi dietro il costo di mana letto come lettere
+    // ("2R", "o", "3uu"): si provano anche le versioni senza le parole corte in coda
+    // e senza un frammento corto in testa. Le parole lunghe non si tolgono mai,
+    // altrimenti "Aberrazione Insettile" diventa "Abiurazione".
+    const prove = new Set();
+    let fine = parole.length;
+    while (fine > 0) {
+      prove.add(parole.slice(0, fine).join(' '));
+      if (fine > 1 && parole[0].length <= 2) prove.add(parole.slice(1, fine).join(' '));
+      if (parole[fine - 1].length > 3 || parole.length - fine >= 3) break;
+      fine--;
+    }
+    const cjk = CJK.test(riga);
+    if (cjk) prove.add(chiave(riga));
+    for (const p of prove) {
+      if (p.length < (cjk ? 2 : 3)) continue;
+      const r = somiglianti(p, 1)[0];
+      if (r && (!meglio || r.s > meglio.s || (r.s === meglio.s && p.length > meglio.lung))) {
+        meglio = { ...r, lung: p.length, letto: riga };
+      }
+    }
+  }
+  return meglio;
+}
+
+/* ------------------------------------------------------------------ */
+/* Fotocamera e OCR                                                    */
+/* ------------------------------------------------------------------ */
+
+const scan = { flusso: null, attiva: false, inCorso: false, ultimo: null, timer: 0, torcia: false };
+let alfabeto = Math.max(0, ALFABETI.findIndex((a) => a.id === localStorage.getItem('lente-alfabeto')));
+
+function stato(html, classe = '') {
+  const el = $('stato');
+  el.innerHTML = html;
+  el.className = 'stato ' + classe;
+}
+
+function mostraAlfabeto() {
+  const a = ALFABETI[alfabeto];
+  $('alfabeto').textContent = a.etichetta;
+  $('alfabeto').setAttribute('aria-label', 'Alfabeto da leggere: ' + a.nome);
+}
+
+async function avviaFotocamera() {
+  if (!nativo() || scan.flusso) return;
+  try {
+    scan.flusso = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+  } catch (e) {
+    stato('Fotocamera non disponibile. Consenti l\'accesso in Impostazioni › App › Lente › Autorizzazioni, poi riapri l\'app.', 'errore');
+    return;
+  }
+  const v = $('video');
+  v.srcObject = scan.flusso;
+  await v.play().catch(() => {});
+  const traccia = scan.flusso.getVideoTracks()[0];
+  const cap = traccia.getCapabilities ? traccia.getCapabilities() : {};
+  $('torcia').hidden = !cap.torch;
+  if (scan.torcia && cap.torch) traccia.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
+  scan.attiva = true;
+  pianifica();
+}
+
+function fermaFotocamera() {
+  scan.attiva = false;
+  clearTimeout(scan.timer);
+  if (scan.flusso) scan.flusso.getTracks().forEach((t) => t.stop());
+  scan.flusso = null;
+  $('video').srcObject = null;
+}
+
+function pianifica() {
+  clearTimeout(scan.timer);
+  if (scan.attiva) scan.timer = setTimeout(leggi, PAUSA_LETTURA);
+}
+
+/** Ritaglia dal fotogramma la zona sotto il mirino, con un po' di margine. */
+function ritaglio() {
+  const v = $('video');
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return null;
+  const el = v.getBoundingClientRect();
+  const sc = Math.max(el.width / vw, el.height / vh);
+  const dx = (el.width - vw * sc) / 2, dy = (el.height - vh * sc) / 2;
+  const m = $('mirino').getBoundingClientRect();
+  const pv = m.height * 0.35, po = m.width * 0.03;
+  let sx = (m.left - po - el.left - dx) / sc, sy = (m.top - pv - el.top - dy) / sc;
+  let sw = (m.width + 2 * po) / sc, sh = (m.height + 2 * pv) / sc;
+  sx = Math.max(0, sx); sy = Math.max(0, sy);
+  sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+  const larg = Math.min(1400, Math.max(800, sw));
+  const c = ritaglio.tela || (ritaglio.tela = document.createElement('canvas'));
+  c.width = Math.round(larg);
+  c.height = Math.round(sh * larg / sw);
+  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+}
+
+async function leggi() {
+  if (!scan.attiva || scan.inCorso || !indice.pronto) { pianifica(); return; }
+  const dati = ritaglio();
+  if (!dati) { pianifica(); return; }
+  scan.inCorso = true;
+  try {
+    const fs = plugin('Filesystem'), ocr = plugin('TextRecognition');
+    const { uri } = await fs.writeFile({ path: 'lente-lettura.jpg', data: dati, directory: 'CACHE' });
+    const ris = await ocr.processImage({ path: uri, script: ALFABETI[alfabeto].id });
+    if (!scan.attiva) return;
+    const righe = [];
+    for (const b of ris.blocks || []) for (const l of b.lines || []) righe.push(l.text);
+    valuta(righe);
+  } catch (e) {
+    stato('Lettura non riuscita: ' + esc(e.message || e), 'errore');
+  } finally {
+    scan.inCorso = false;
+    pianifica();
+  }
+}
+
+function valuta(righe) {
+  const testo = righe.join(' ').trim();
+  if (!testo) {
+    scan.ultimo = null;
+    $('mirino').classList.remove('letto');
+    stato('Metti il nome della carta nella fascia');
+    return;
+  }
+  const r = nomeDaRighe(righe);
+  if (!r || r.s < SOGLIA) {
+    scan.ultimo = null;
+    $('mirino').classList.remove('letto');
+    stato('Letto <q>' + esc(testo.slice(0, 40)) + '</q>, nessuna carta con questo nome');
+    return;
+  }
+  const v = indice.voci[r.i];
+  $('mirino').classList.add('letto');
+  // Si accetta un nome letto uguale due volte di fila, o letto identico una volta.
+  const stabile = scan.ultimo === r.i || (r.s === 1 && r.lung >= 5);
+  scan.ultimo = r.i;
+  if (!stabile) { stato(esc(v.n)); return; }
+  if (navigator.vibrate) navigator.vibrate(30);
+  apriCarta(v);
+}
+
+/* ------------------------------------------------------------------ */
+/* Scryfall                                                            */
+/* ------------------------------------------------------------------ */
+
+const cache = new Map();
+async function scryfall(percorso) {
+  if (cache.has(percorso)) return cache.get(percorso);
+  const r = await fetch(percorso.startsWith('http') ? percorso : SCRYFALL + percorso, { headers: { Accept: 'application/json' } });
+  const j = await r.json();
+  if (!r.ok && j.status !== 404) throw new Error(j.details || r.status);
+  cache.set(percorso, j);
+  return j;
+}
+
+async function stampeDi(nomeInglese, lingua) {
+  const q = '!"' + nomeInglese.replace(/"/g, '') + '" game:paper' + (lingua ? ' lang:' + lingua : '');
+  let pag = await scryfall('/cards/search?unique=prints&order=released&dir=desc&q=' + encodeURIComponent(q));
+  const tutte = [...(pag.data || [])];
+  while (pag.has_more && !lingua) {
+    pag = await scryfall(pag.next_page);
+    tutte.push(...pag.data);
+  }
+  return tutte;
+}
+
+function simboli(testo) {
+  return esc(testo).replace(/\{([^}]+)\}/g, (_, s) =>
+    '<img class="sim" alt="{' + s + '}" src="https://svgs.scryfall.io/card-symbols/' + encodeURIComponent(s.replace(/\//g, '')) + '.svg">');
+}
+function paragrafi(testo) {
+  return (testo || '').split('\n').filter(Boolean).map((p) => '<p>' + simboli(p) + '</p>').join('');
+}
+function facce(c) {
+  return c.card_faces && c.card_faces.length > 1 && !c.oracle_text ? c.card_faces : [c];
+}
+function htmlTesto(c, stampato) {
+  const ff = facce(c);
+  return ff.map((f) => {
+    const nome = stampato ? (f.printed_name || f.name) : f.name;
+    const tipo = stampato ? (f.printed_type_line || f.type_line) : f.type_line;
+    const testo = stampato ? (f.printed_text || f.oracle_text) : f.oracle_text;
+    const pt = f.power != null ? f.power + '/' + f.toughness : f.loyalty != null ? 'Fedeltà ' + f.loyalty : f.defense != null ? 'Difesa ' + f.defense : '';
+    return '<div class="faccia">' +
+      (ff.length > 1 ? '<h3>' + esc(nome) + ' ' + simboli(f.mana_cost || '') + '</h3>' : '') +
+      '<p class="tipo">' + esc(tipo || '') + (ff.length > 1 ? '' : ' ' + simboli(f.mana_cost || '')) + '</p>' +
+      paragrafi(testo) + (pt ? '<p class="pt">' + esc(pt) + '</p>' : '') + '</div>';
+  }).join('');
+}
+function immagine(c, taglia, faccia = 0) {
+  if (c.image_uris) return c.image_uris[taglia];
+  const f = c.card_faces && c.card_faces[faccia];
+  return f && f.image_uris ? f.image_uris[taglia] : '';
+}
+function prezzo(p) {
+  return p ? euro.format(Number(p)) : '—';
+}
+
+/* ------------------------------------------------------------------ */
+/* Schermate                                                           */
+/* ------------------------------------------------------------------ */
+
+const vista = { carta: null, voce: null, stampe: [], stampa: null, faccia: 0, stampato: false, testoLocale: null };
+
+function mostra(id) {
+  for (const s of document.querySelectorAll('.schermo')) s.hidden = s.id !== id;
+  if (id === 'scan') { avviaFotocamera(); } else { fermaFotocamera(); }
+}
+
+async function apriCarta(voce, daStoria = false) {
+  const nomeEn = indice.en[voce.e];
+  vista.voce = voce;
+  vista.stampato = false;
+  vista.testoLocale = null;
+  vista.stampe = [];
+  const lingue = voce.l.split(',');
+  vista.lingua = lingue.includes('it') ? 'it' : lingue[0];
+  $('carta-nome').textContent = voce.n;
+  $('carta-sotto').textContent = voce.n === nomeEn ? '' : nomeEn;
+  $('oracle').innerHTML = '';
+  $('stampe').innerHTML = '';
+  $('quante').textContent = '';
+  $('cambia-testo').hidden = true;
+  $('carta-stato').className = 'stato-blocco';
+  $('carta-stato').textContent = 'Carico le stampe…';
+  if (!daStoria) history.pushState({ s: 'carta', voce }, '');
+  mostra('carta');
+  scan.ultimo = null;
+  try {
+    const stampe = await stampeDi(nomeEn);
+    if (vista.voce !== voce) return;
+    if (!stampe.length) { $('carta-stato').textContent = 'Nessuna stampa trovata su Scryfall.'; return; }
+    vista.stampe = stampe;
+    $('oracle').innerHTML = htmlTesto(stampe[0], false);
+    if (vista.lingua !== 'en') {
+      $('cambia-testo').hidden = false;
+      $('cambia-testo').textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
+    }
+    $('quante').textContent = stampe.length;
+    $('carta-stato').textContent = '';
+    $('stampe').innerHTML = stampe.map((c, i) =>
+      '<li><button type="button" data-i="' + i + '">' +
+      '<img loading="lazy" alt="" src="' + esc(immagine(c, 'small')) + '">' +
+      '<span><span class="ed">' + esc(c.set_name) + '</span>' +
+      '<span class="det">' + esc(c.set.toUpperCase()) + ' · ' + esc(c.collector_number) + ' · ' + esc((c.released_at || '').slice(0, 4)) + '</span></span>' +
+      '<span class="pr"><span class="trend">' + prezzo(c.prices.eur) + '</span>' +
+      (c.prices.eur_foil ? '<span class="foil">' + prezzo(c.prices.eur_foil) + '</span>' : '') + '</span>' +
+      '</button></li>').join('');
+  } catch (e) {
+    $('carta-stato').className = 'stato-blocco errore';
+    $('carta-stato').textContent = 'Scryfall non risponde. Controlla la connessione e riprova.';
+  }
+}
+
+async function cambiaTesto() {
+  const b = $('cambia-testo');
+  vista.stampato = !vista.stampato;
+  if (!vista.stampato) {
+    $('oracle').innerHTML = htmlTesto(vista.stampe[0], false);
+    b.textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
+    return;
+  }
+  if (!vista.testoLocale) {
+    b.textContent = 'Carico il testo…';
+    try {
+      const loc = await stampeDi(indice.en[vista.voce.e], vista.lingua);
+      vista.testoLocale = loc[0] || null;
+    } catch (e) { vista.testoLocale = null; }
+  }
+  if (!vista.testoLocale) {
+    vista.stampato = false;
+    b.textContent = 'Testo in ' + LINGUE[vista.lingua] + ' non disponibile';
+    return;
+  }
+  $('oracle').innerHTML = htmlTesto(vista.testoLocale, true);
+  b.textContent = 'Mostra il testo oracle';
+}
+
+function apriStampa(i, daStoria = false) {
+  const c = vista.stampe[i];
+  if (!c) return;
+  vista.stampa = c;
+  vista.faccia = 0;
+  $('stampa-nome').textContent = c.name;
+  $('stampa-sotto').textContent = c.set_name + ' · ' + c.set.toUpperCase() + ' ' + c.collector_number + ' · ' + (c.released_at || '').slice(0, 4);
+  $('stampa-img').src = immagine(c, 'large');
+  $('stampa-img').alt = c.name;
+  $('gira').hidden = !(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
+  $('p-normale').textContent = prezzo(c.prices.eur);
+  $('p-foil').textContent = prezzo(c.prices.eur_foil);
+  const cm = c.purchase_uris && c.purchase_uris.cardmarket;
+  const link = $('cardmarket');
+  link.hidden = !cm;
+  if (cm) link.href = cm.replace('cardmarket.com/en/', 'cardmarket.com/it/');
+  if (!daStoria) history.pushState({ s: 'stampa', i }, '');
+  mostra('stampa');
+}
+
+/* ------------------------------------------------------------------ */
+/* Avvio                                                               */
+/* ------------------------------------------------------------------ */
+
+function mostraSuggerimenti() {
+  const ul = $('suggerimenti');
+  const testo = $('campo').value;
+  if (!indice.pronto || chiave(testo).length < 2) { ul.hidden = true; return; }
+  const ss = suggerisci(testo);
+  ul.hidden = !ss.length;
+  ul.innerHTML = ss.map((v, i) => {
+    const en = indice.en[v.e];
+    return '<li><button type="button" data-i="' + i + '">' + esc(v.n) +
+      (en !== v.n ? '<small>' + esc(en) + '</small>' : '') + '</button></li>';
+  }).join('');
+  ul._voci = ss;
+}
+
+function avvio() {
+  mostraAlfabeto();
+  if (!nativo()) {
+    $('fuori-app').hidden = false;
+    $('mirino').hidden = true;
+    $('alfabeto').hidden = true;
+  }
+  stato('Carico l\'elenco dei nomi…');
+  caricaIndice().then(() => {
+    stato(nativo() ? 'Metti il nome della carta nella fascia' : '');
+    if ($('campo').value) mostraSuggerimenti();
+  }).catch(() => {
+    stato('Elenco dei nomi non disponibile. Serve la connessione la prima volta.', 'errore');
+  });
+
+  history.replaceState({ s: 'scan' }, '');
+  window.addEventListener('popstate', (e) => {
+    const s = e.state || { s: 'scan' };
+    if (s.s === 'stampa') apriStampa(s.i, true);
+    else if (s.s === 'carta') { if (vista.voce && vista.voce.n === s.voce.n && vista.stampe.length) mostra('carta'); else apriCarta(s.voce, true); }
+    else mostra('scan');
+  });
+  for (const b of document.querySelectorAll('.indietro')) b.addEventListener('click', () => history.back());
+
+  $('alfabeto').addEventListener('click', () => {
+    alfabeto = (alfabeto + 1) % ALFABETI.length;
+    localStorage.setItem('lente-alfabeto', ALFABETI[alfabeto].id);
+    mostraAlfabeto();
+    scan.ultimo = null;
+  });
+  $('torcia').addEventListener('click', () => {
+    scan.torcia = !scan.torcia;
+    $('torcia').setAttribute('aria-pressed', String(scan.torcia));
+    const t = scan.flusso && scan.flusso.getVideoTracks()[0];
+    if (t) t.applyConstraints({ advanced: [{ torch: scan.torcia }] }).catch(() => {});
+  });
+
+  $('campo').addEventListener('input', mostraSuggerimenti);
+  $('suggerimenti').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = $('suggerimenti')._voci[Number(b.dataset.i)];
+    $('campo').blur();
+    apriCarta(v);
+  });
+  $('modulo-ricerca').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!indice.pronto) return;
+    const v = suggerisci($('campo').value, 1)[0];
+    $('campo').blur();
+    if (v) apriCarta(v);
+    else stato('Nessuna carta con questo nome');
+  });
+
+  $('cambia-testo').addEventListener('click', cambiaTesto);
+  $('stampe').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) apriStampa(Number(b.dataset.i));
+  });
+  $('gira').addEventListener('click', () => {
+    vista.faccia = 1 - vista.faccia;
+    $('stampa-img').src = immagine(vista.stampa, 'large', vista.faccia);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) fermaFotocamera();
+    else if (!$('scan').hidden) avviaFotocamera();
+  });
+  avviaFotocamera();
+}
+
+avvio();
