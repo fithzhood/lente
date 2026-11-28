@@ -395,6 +395,7 @@ const vista = { carta: null, voce: null, stampe: [], stampa: null, faccia: 0, st
 
 function mostra(id) {
   for (const s of document.querySelectorAll('.schermo')) s.hidden = s.id !== id;
+  $('nuova').hidden = id === 'scan';
   if (id === 'scan') { avviaFotocamera(); } else { fermaFotocamera(); }
 }
 
@@ -745,6 +746,14 @@ function avvio() {
   });
 
   $('cambia-testo').addEventListener('click', cambiaTesto);
+  // Un tocco e si torna alla fotocamera, da qualunque schermata: si risale la storia
+  // (carta = 1 passo, stampa = 2) cosi' anche il tasto Indietro resta coerente.
+  $('nuova').addEventListener('click', () => {
+    const passi = !$('stampa').hidden ? 2 : 1;
+    $('campo').value = '';
+    $('suggerimenti').hidden = true;
+    history.go(-passi);
+  });
   $('apri-oracle').addEventListener('click', alterna);
   $('apri-regole').addEventListener('click', alterna);
   // Nell'app Cardmarket si apre in una scheda di Chrome sopra Lente (Custom Tab):

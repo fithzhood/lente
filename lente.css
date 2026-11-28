@@ -185,6 +185,18 @@ button, input, a { font: inherit; color: inherit; }
   width: min(100%, 360px); text-decoration: none; margin-top: 4px;
 }
 
+/* Tasto fisso per tornare subito alla fotocamera: sta sopra tutto, quindi le
+   schermate di carta e stampa lasciano libero lo spazio in fondo. */
+.nuova {
+  position: fixed; right: 16px; bottom: calc(var(--basso) + 4px); z-index: 5;
+  width: 60px; height: 60px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: var(--mirino); color: #0b1020;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .5);
+}
+.nuova svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round; }
+#carta .corpo, #stampa .corpo { padding-bottom: calc(var(--basso) + 80px); }
+
 @media (prefers-reduced-motion: no-preference) {
   .schermo:not(#scan) { animation: entra .16s ease-out; }
   @keyframes entra { from { opacity: 0; transform: translateX(12px); } }
