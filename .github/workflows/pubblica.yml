@@ -3,6 +3,9 @@ name: Pubblica
 # Pubblica il sito su GitHub Pages con i dati rigenerati: l'elenco dei nomi dal bulk di
 # Scryfall (aggiornato verso le 10 UTC) e i prezzi dalla guida pubblica di Cardmarket.
 # Gira a ogni push e ogni notte, cosi' nuove espansioni e prezzi arrivano da soli.
+#
+# Due job, come nel modello ufficiale: con caricamento e pubblicazione nello stesso job
+# deploy-pages a volte non trovava l'artefatto appena caricato.
 on:
   push:
     branches: [main]
@@ -21,11 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  pubblica:
+  prepara:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -39,6 +39,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+
+  pubblica:
+    needs: prepara
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
       # GitHub sospende i workflow pianificati dopo 60 giorni senza attivita' nel repo:
