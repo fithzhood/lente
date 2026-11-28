@@ -97,6 +97,7 @@ button, input, a { font: inherit; color: inherit; }
 .oracle .faccia + .faccia { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linea); }
 .oracle .faccia h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
 .oracle .pt { color: var(--grafite); }
+.oracle .fonte { margin: 10px 0 0; color: var(--grafite); font-size: 13px; }
 .sim { width: 1.05em; height: 1.05em; vertical-align: -0.15em; margin: 0 1px; }
 .apribile {
   display: flex; align-items: center; justify-content: space-between; width: 100%;

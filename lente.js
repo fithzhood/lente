@@ -331,7 +331,10 @@ async function stampeDi(nomeInglese, lingua) {
     pag = await scryfall(pag.next_page);
     tutte.push(...pag.data);
   }
-  return tutte;
+  // La ricerca esatta trova anche le carte che hanno questo nome su una faccia
+  // ("Emeritus of Conflict // Lightning Bolt"): si tengono solo quelle col nome intero.
+  const giuste = tutte.filter((c) => c.name === nomeInglese);
+  return giuste.length ? giuste : tutte;
 }
 
 function simboli(testo) {
@@ -430,10 +433,7 @@ async function apriCarta(voce, daStoria = false) {
   vista.stampe = stampe;
   $('oracle').innerHTML = htmlTesto(stampe[0], false);
   $('apri-oracle').disabled = false;
-  if (vista.lingua !== 'en') {
-    $('cambia-testo').hidden = false;
-    $('cambia-testo').textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
-  }
+  caricaItaliano(nomeEn, voce);
   $('quante').textContent = stampe.length;
   $('carta-stato').textContent = '';
   vista.prezzi = await prezziDi(nomeEn);
@@ -537,28 +537,37 @@ function prezziStampa(c) {
   };
 }
 
-async function cambiaTesto() {
+/* Testo in italiano di default: quello stampato sulla stampa italiana piu' recente
+   che lo riporta. L'oracle inglese resta a un tocco, perche' e' il testo aggiornato. */
+function haTestoStampato(c) {
+  return !!(c.printed_text || (c.card_faces || []).some((f) => f.printed_text));
+}
+async function caricaItaliano(nomeEn, voce) {
+  let loc = [];
+  try { loc = await stampeDi(nomeEn, 'it'); } catch (e) { loc = []; }
+  if (vista.voce !== voce) return;
+  const c = loc.find(haTestoStampato);
+  if (!c) return;
+  vista.testoLocale = c;
+  vista.stampato = true;
+  mostraTesto();
+}
+function mostraTesto() {
   const b = $('cambia-testo');
-  vista.stampato = !vista.stampato;
-  if (!vista.stampato) {
+  const c = vista.testoLocale;
+  if (vista.stampato && c) {
+    $('oracle').innerHTML = htmlTesto(c, true) +
+      '<p class="fonte">Testo stampato su ' + esc(c.set_name) + ' (' + esc((c.released_at || '').slice(0, 4)) + ').</p>';
+    b.textContent = 'Mostra il testo oracle in inglese';
+  } else {
     $('oracle').innerHTML = htmlTesto(vista.stampe[0], false);
-    b.textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
-    return;
+    b.textContent = 'Mostra il testo in italiano';
   }
-  if (!vista.testoLocale) {
-    b.textContent = 'Carico il testo…';
-    try {
-      const loc = await stampeDi(indice.en[vista.voce.e], vista.lingua);
-      vista.testoLocale = loc[0] || null;
-    } catch (e) { vista.testoLocale = null; }
-  }
-  if (!vista.testoLocale) {
-    vista.stampato = false;
-    b.textContent = 'Testo in ' + LINGUE[vista.lingua] + ' non disponibile';
-    return;
-  }
-  $('oracle').innerHTML = htmlTesto(vista.testoLocale, true);
-  b.textContent = 'Mostra il testo oracle';
+  b.hidden = !c;
+}
+function cambiaTesto() {
+  vista.stampato = !vista.stampato;
+  mostraTesto();
 }
 
 function apriStampa(i, daStoria = false) {
