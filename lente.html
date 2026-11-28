@@ -40,10 +40,22 @@
     </div>
   </header>
   <div class="corpo">
-    <div id="oracle" class="oracle"></div>
-    <button id="cambia-testo" class="collegamento" type="button" hidden></button>
+    <button id="apri-oracle" class="apribile" type="button" aria-expanded="false" aria-controls="box-oracle" disabled>
+      <span class="etichetta">Testo oracle</span><span class="segno" aria-hidden="true"></span>
+    </button>
+    <div id="box-oracle" class="contenuto" hidden>
+      <div id="oracle" class="oracle"></div>
+      <button id="cambia-testo" class="collegamento" type="button" hidden></button>
+    </div>
+    <button id="apri-regole" class="apribile" type="button" aria-expanded="false" aria-controls="box-regole" disabled>
+      <span class="etichetta">Regole aggiuntive</span><span class="segno" aria-hidden="true"></span>
+    </button>
+    <div id="box-regole" class="contenuto" hidden>
+      <p class="secondario nota">Chiarimenti ufficiali sulle interazioni, in inglese, da Scryfall.</p>
+      <ul id="regole"></ul>
+    </div>
     <h2 class="sezione">Stampe <span id="quante" class="secondario"></span></h2>
-    <p class="secondario nota">Prezzi trend Cardmarket in euro, aggiornati una volta al giorno.</p>
+    <p class="secondario nota">Trend in euro, normale e <span class="foil">foil</span>. <span id="data-prezzi"></span></p>
     <ul id="stampe"></ul>
     <p id="carta-stato" class="stato-blocco"></p>
   </div>
@@ -60,10 +72,8 @@
   <div class="corpo stampa-corpo">
     <img id="stampa-img" alt="">
     <button id="gira" class="collegamento" type="button" hidden>Gira la carta</button>
-    <div class="prezzi">
-      <div><span class="secondario">Trend</span><strong id="p-normale" class="trend"></strong></div>
-      <div><span class="secondario">Foil</span><strong id="p-foil" class="foil"></strong></div>
-    </div>
+    <table id="tabella-prezzi" class="prezzi"></table>
+    <p id="stampa-data" class="secondario nota"></p>
     <a id="cardmarket" class="primario largo" target="_blank" rel="noopener">Apri su Cardmarket</a>
   </div>
 </section>

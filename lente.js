@@ -405,35 +405,136 @@ async function apriCarta(voce, daStoria = false) {
   $('stampe').innerHTML = '';
   $('quante').textContent = '';
   $('cambia-testo').hidden = true;
+  chiudi('apri-oracle');
+  chiudi('apri-regole');
+  $('apri-oracle').disabled = true;
+  $('apri-regole').disabled = true;
+  $('apri-regole').querySelector('.etichetta').textContent = 'Regole aggiuntive';
+  $('regole').innerHTML = '';
+  $('data-prezzi').textContent = '';
   $('carta-stato').className = 'stato-blocco';
   $('carta-stato').textContent = 'Carico le stampe…';
   if (!daStoria) history.pushState({ s: 'carta', voce }, '');
   mostra('carta');
   scan.ultimo = null;
+  let stampe;
   try {
-    const stampe = await stampeDi(nomeEn);
-    if (vista.voce !== voce) return;
-    if (!stampe.length) { $('carta-stato').textContent = 'Nessuna stampa trovata su Scryfall.'; return; }
-    vista.stampe = stampe;
-    $('oracle').innerHTML = htmlTesto(stampe[0], false);
-    if (vista.lingua !== 'en') {
-      $('cambia-testo').hidden = false;
-      $('cambia-testo').textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
-    }
-    $('quante').textContent = stampe.length;
-    $('carta-stato').textContent = '';
-    $('stampe').innerHTML = stampe.map((c, i) =>
-      '<li><button type="button" data-i="' + i + '">' +
-      '<img loading="lazy" alt="" src="' + esc(immagine(c, 'small')) + '">' +
-      '<span><span class="ed">' + esc(c.set_name) + '</span>' +
-      '<span class="det">' + esc(c.set.toUpperCase()) + ' · ' + esc(c.collector_number) + ' · ' + esc((c.released_at || '').slice(0, 4)) + '</span></span>' +
-      '<span class="pr"><span class="trend">' + prezzo(c.prices.eur) + '</span>' +
-      (c.prices.eur_foil ? '<span class="foil">' + prezzo(c.prices.eur_foil) + '</span>' : '') + '</span>' +
-      '</button></li>').join('');
+    stampe = await stampeDi(nomeEn);
   } catch (e) {
     $('carta-stato').className = 'stato-blocco errore';
     $('carta-stato').textContent = 'Scryfall non risponde. Controlla la connessione e riprova.';
+    return;
   }
+  if (vista.voce !== voce) return;
+  if (!stampe.length) { $('carta-stato').textContent = 'Nessuna stampa trovata su Scryfall.'; return; }
+  vista.stampe = stampe;
+  $('oracle').innerHTML = htmlTesto(stampe[0], false);
+  $('apri-oracle').disabled = false;
+  if (vista.lingua !== 'en') {
+    $('cambia-testo').hidden = false;
+    $('cambia-testo').textContent = 'Mostra il testo in ' + LINGUE[vista.lingua];
+  }
+  $('quante').textContent = stampe.length;
+  $('carta-stato').textContent = '';
+  vista.prezzi = await prezziDi(nomeEn);
+  if (vista.voce !== voce) return;
+  if (prezzi.data) $('data-prezzi').textContent = 'Prezzi Cardmarket del ' + dataLunga(prezzi.data) + '.';
+  $('stampe').innerHTML = stampe.map((c, i) => {
+    const p = prezziStampa(c);
+    return '<li><button type="button" data-i="' + i + '">' +
+      '<img loading="lazy" alt="" src="' + esc(immagine(c, 'small')) + '">' +
+      '<span><span class="ed">' + esc(c.set_name) + '</span>' +
+      '<span class="det">' + esc(c.set.toUpperCase()) + ' · ' + esc(c.collector_number) + ' · ' + esc((c.released_at || '').slice(0, 4)) + '</span></span>' +
+      '<span class="pr"><span class="trend">' + prezzo(p.trend) + '</span>' +
+      (p.trendFoil ? '<span class="foil">' + prezzo(p.trendFoil) + '</span>' : '') + '</span>' +
+      '</button></li>';
+  }).join('');
+  caricaRegole(stampe[0], voce);
+}
+
+/* Regole aggiuntive (rulings di Scryfall, uguali per tutte le stampe) */
+async function caricaRegole(c, voce) {
+  const b = $('apri-regole');
+  let regole = [];
+  try {
+    const r = c.rulings_uri ? await scryfall(c.rulings_uri) : { data: [] };
+    regole = r.data || [];
+  } catch (e) {
+    if (vista.voce === voce) b.querySelector('.etichetta').textContent = 'Regole aggiuntive non disponibili';
+    return;
+  }
+  if (vista.voce !== voce) return;
+  if (!regole.length) {
+    b.querySelector('.etichetta').textContent = 'Nessuna regola aggiuntiva';
+    return;
+  }
+  b.querySelector('.etichetta').textContent = 'Regole aggiuntive (' + regole.length + ')';
+  b.disabled = false;
+  $('regole').innerHTML = regole.map((r) =>
+    '<li><time>' + esc(dataBreve(r.published_at)) + '</time>' + paragrafi(r.comment) + '</li>').join('');
+}
+
+function dataBreve(iso) {
+  const [a, m, g] = (iso || '').split('-');
+  return a ? g + '/' + m + '/' + a : '';
+}
+function dataLunga(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return isNaN(d) ? iso : d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/* Riquadri apribili: oracle e regole */
+function chiudi(id) {
+  const b = $(id);
+  b.setAttribute('aria-expanded', 'false');
+  $(b.getAttribute('aria-controls')).hidden = true;
+}
+function alterna(e) {
+  const b = e.currentTarget;
+  const aperto = b.getAttribute('aria-expanded') === 'true';
+  b.setAttribute('aria-expanded', String(!aperto));
+  $(b.getAttribute('aria-controls')).hidden = aperto;
+}
+
+/* ------------------------------------------------------------------ */
+/* Prezzi dalla guida pubblica di Cardmarket                           */
+/* ------------------------------------------------------------------ */
+
+// Ogni giorno il workflow divide la guida in pezzi: tutte le stampe di una carta
+// stanno nel pezzo fnv1a(nome inglese) % pezzi. Ordine dei valori come in
+// tools/costruisci-dati.py.
+const prezzi = { info: null, data: '' };
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+async function leggiJson(url) {
+  const r = await fetch(url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function prezziDi(nomeEn) {
+  try {
+    if (!prezzi.info) {
+      prezzi.info = await leggiJson('prezzi/info.json');
+      prezzi.data = prezzi.info.data;
+    }
+    const url = 'prezzi/' + (fnv1a(nomeEn) % prezzi.info.pezzi) + '.json';
+    if (!cache.has(url)) cache.set(url, await leggiJson(url));
+    return cache.get(url);
+  } catch (e) {
+    return {};
+  }
+}
+function prezziStampa(c) {
+  const v = (vista.prezzi || {})[c.cardmarket_id];
+  if (!v) return { trend: c.prices.eur, trendFoil: c.prices.eur_foil, guida: false };
+  return {
+    guida: true,
+    da: v[0], trend: v[1], media7: v[2], media30: v[3],
+    daFoil: v[4], trendFoil: v[5], media7Foil: v[6], media30Foil: v[7],
+  };
 }
 
 async function cambiaTesto() {
@@ -470,8 +571,17 @@ function apriStampa(i, daStoria = false) {
   $('stampa-img').src = immagine(c, 'large');
   $('stampa-img').alt = c.name;
   $('gira').hidden = !(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
-  $('p-normale').textContent = prezzo(c.prices.eur);
-  $('p-foil').textContent = prezzo(c.prices.eur_foil);
+  const p = prezziStampa(c);
+  const righe = p.guida
+    ? [['Da', p.da, p.daFoil], ['Trend', p.trend, p.trendFoil], ['Media 7 giorni', p.media7, p.media7Foil], ['Media 30 giorni', p.media30, p.media30Foil]]
+    : [['Trend', p.trend, p.trendFoil]];
+  $('tabella-prezzi').innerHTML =
+    '<thead><tr><th></th><th class="trend">Normale</th><th class="foil">Foil</th></tr></thead><tbody>' +
+    righe.map(([n, a, b]) => '<tr><th>' + n + '</th><td>' + prezzo(a) + '</td><td>' + prezzo(b) + '</td></tr>').join('') +
+    '</tbody>';
+  $('stampa-data').textContent = p.guida && prezzi.data
+    ? 'Prezzi Cardmarket del ' + dataLunga(prezzi.data) + '.'
+    : 'Prezzo trend da Scryfall.';
   const cm = c.purchase_uris && c.purchase_uris.cardmarket;
   const link = $('cardmarket');
   link.hidden = !cm;
@@ -555,6 +665,16 @@ function avvio() {
   });
 
   $('cambia-testo').addEventListener('click', cambiaTesto);
+  $('apri-oracle').addEventListener('click', alterna);
+  $('apri-regole').addEventListener('click', alterna);
+  // Nell'app Cardmarket si apre in una scheda di Chrome sopra Lente (Custom Tab):
+  // passa il controllo di Cloudflare e condivide il login di Chrome.
+  $('cardmarket').addEventListener('click', (e) => {
+    const browser = nativo() && plugin('Browser');
+    if (!browser) return;
+    e.preventDefault();
+    browser.open({ url: $('cardmarket').href, toolbarColor: '#121316' });
+  });
   $('stampe').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) apriStampa(Number(b.dataset.i));

@@ -1,0 +1,49 @@
+name: Pubblica
+
+# Pubblica il sito su GitHub Pages con i dati rigenerati: l'elenco dei nomi dal bulk di
+# Scryfall (aggiornato verso le 10 UTC) e i prezzi dalla guida pubblica di Cardmarket.
+# Gira a ogni push e ogni notte, cosi' nuove espansioni e prezzi arrivano da soli.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "40 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Prepara il sito
+        run: |
+          mkdir -p _site
+          cp lente.html lente.css lente.js _site/
+          python tools/costruisci-dati.py _site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      # GitHub sospende i workflow pianificati dopo 60 giorni senza attivita' nel repo:
+      # riabilitarlo a ogni giro azzera il conto.
+      - name: Tieni vivo il giro notturno
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/pubblica.yml/enable"

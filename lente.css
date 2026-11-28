@@ -98,6 +98,22 @@ button, input, a { font: inherit; color: inherit; }
 .oracle .faccia h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
 .oracle .pt { color: var(--grafite); }
 .sim { width: 1.05em; height: 1.05em; vertical-align: -0.15em; margin: 0 1px; }
+.apribile {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  min-height: 52px; padding: 0; border: 0; border-bottom: 1px solid var(--linea);
+  background: none; text-align: left; font-weight: 600;
+}
+.apribile:disabled { color: var(--grafite); font-weight: 400; }
+.apribile .segno { width: 10px; height: 10px; margin-right: 6px; border: solid var(--grafite);
+  border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.apribile[aria-expanded="true"] .segno { transform: rotate(-135deg); }
+.apribile:disabled .segno { display: none; }
+.contenuto { padding: 10px 0 6px; }
+#regole { list-style: none; margin: 0; padding: 0; }
+#regole li { padding: 8px 0; line-height: 1.45; }
+#regole li + li { border-top: 1px solid var(--linea); }
+#regole time { display: block; font-size: 13px; color: var(--grafite); }
+#regole p { margin: 2px 0 0; }
 .collegamento { min-height: 44px; padding: 0; border: 0; background: none; color: var(--mirino); }
 
 .sezione { margin: 18px 0 2px; font-size: 16px; font-weight: 600; }
@@ -126,10 +142,13 @@ button, input, a { font: inherit; color: inherit; }
   width: min(100%, 52svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
   background: var(--rialzo); object-fit: cover;
 }
-.prezzi { display: flex; gap: 32px; font-variant-numeric: tabular-nums; }
-.prezzi div { display: flex; flex-direction: column; align-items: center; }
-.prezzi span { font-size: 13px; }
-.prezzi strong { font-size: 24px; font-weight: 600; }
+.prezzi { border-collapse: collapse; font-variant-numeric: tabular-nums; width: min(100%, 360px); }
+.prezzi th, .prezzi td { padding: 6px 4px; text-align: right; font-size: 16px; }
+.prezzi thead th { font-size: 13px; font-weight: 600; }
+.prezzi tbody th { text-align: left; font-weight: 400; color: var(--grafite); font-size: 14px; }
+.prezzi tbody tr + tr { border-top: 1px solid var(--linea); }
+.prezzi tbody tr:nth-child(2) td { font-weight: 600; }
+#stampa-data { margin: 0; }
 .largo {
   display: flex; align-items: center; justify-content: center;
   width: min(100%, 360px); text-decoration: none; margin-top: 4px;
