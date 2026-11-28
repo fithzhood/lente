@@ -627,10 +627,12 @@ function mostraVersione(lingua) {
   // Le versioni straniere senza scansione hanno un'immagine segnaposto: si usa quella inglese.
   const senza = ['placeholder', 'missing'].includes(v.image_status);
   $('stampa-img').src = immagine(senza ? c : v, 'large');
-  $('stampa-img').alt = v.printed_name || v.name;
+  const facce = (v.card_faces || []).map((f) => f.printed_name).filter(Boolean);
+  const nome = v.printed_name || (facce.length ? facce.join(' // ') : v.name);
+  $('stampa-img').alt = nome;
   $('nota-img').hidden = !(senza && v !== c);
   $('nota-img').textContent = 'Immagine della versione inglese: quella in ' + (LINGUE[v.lang] || v.lang) + ' su Scryfall non c\'è.';
-  $('stampa-nome').textContent = v.printed_name || v.name;
+  $('stampa-nome').textContent = nome;
   const cm = c.purchase_uris && c.purchase_uris.cardmarket;
   const link = $('cardmarket');
   link.hidden = !cm;
