@@ -628,7 +628,11 @@ function mostraVersione(lingua) {
   const senza = ['placeholder', 'missing'].includes(v.image_status);
   $('stampa-img').src = immagine(senza ? c : v, 'large');
   const facce = (v.card_faces || []).map((f) => f.printed_name).filter(Boolean);
-  const nome = v.printed_name || (facce.length ? facce.join(' // ') : v.name);
+  let nome = v.printed_name || (facce.length ? facce.join(' // ') : v.name);
+  // Scryfall a volte riporta sulle facce straniere il nome inglese: in quel caso,
+  // se il nome cercato o letto e' di quella lingua, si mostra quello.
+  const voce = vista.voce;
+  if (v.lang !== 'en' && nome === v.name && voce && voce.l.split(',').includes(v.lang)) nome = voce.n;
   $('stampa-img').alt = nome;
   $('nota-img').hidden = !(senza && v !== c);
   $('nota-img').textContent = 'Immagine della versione inglese: quella in ' + (LINGUE[v.lang] || v.lang) + ' su Scryfall non c\'è.';
