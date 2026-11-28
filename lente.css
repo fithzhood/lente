@@ -142,6 +142,8 @@ button, input, a { font: inherit; color: inherit; }
 
 /* --- Stampa --- */
 .stampa-corpo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.stampa-corpo > * { flex-shrink: 0; } /* nella colonna che scorre nessun elemento si schiaccia */
+.titolo-aggiungi { margin: 6px 0 -4px; font-size: 13px; }
 /* La cornice ha la forma in cui la carta si legge; l'immagine dentro ruota.
    Split e battaglie sono orizzontali: la cornice diventa larga e l'immagine,
    ruotata di 90 gradi, ne prende l'altezza come larghezza. */

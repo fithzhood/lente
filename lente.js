@@ -781,7 +781,7 @@ function disegnaScambio() {
     $('lista-' + lista).innerHTML = l.length
       ? l.map((x, i) => rigaScambio(lista, x, i)).join('')
       : '<li class="vuota">Nessuna carta. Apri una stampa e tocca ' +
-        (lista === 'mie' ? 'Aggiungi alle mie.' : 'Aggiungi alle sue.') + '</li>';
+        (lista === 'mie' ? 'Alle mie.' : 'Alle sue.') + '</li>';
     $('tot-' + lista).textContent = l.length ? prezzo(totale(l)) : '';
   }
   const mie = totale(scambio.mie), sue = totale(scambio.sue);
