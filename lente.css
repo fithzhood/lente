@@ -147,13 +147,18 @@ button, input, a { font: inherit; color: inherit; }
   container-type: inline-size;
 }
 .cornice.orizzontale { width: min(100%, 420px); aspect-ratio: 680 / 488; }
+.cornice.con-icona { width: min(100% - 104px, 38svh * .716); }
+.cornice.orizzontale.con-icona { width: min(100%, 420px); margin-bottom: 52px; }
+.cornice.orizzontale .icona { left: auto; right: 0; bottom: -52px; }
 #stampa-img {
   position: absolute; left: 50%; top: 50%; width: 100%; height: 100%;
   transform: translate(-50%, -50%) rotate(var(--giro, 0deg));
   border-radius: 4.7% / 3.4%; background: var(--rialzo); object-fit: cover;
 }
 .icona {
-  position: absolute; right: 6px; bottom: 6px; width: 44px; height: 44px; padding: 0;
+  /* Sempre fuori dall'immagine, per non coprire forza/costituzione, fedelta' o numeri:
+     a destra della carta se e' verticale, sotto l'angolo destro se e' orizzontale. */
+  position: absolute; left: calc(100% + 8px); bottom: 0; width: 44px; height: 44px; padding: 0;
   display: grid; place-items: center; border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, .25); background: rgba(18, 19, 22, .82); color: var(--carta);
 }

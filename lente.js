@@ -585,6 +585,7 @@ function apriStampa(i, daStoria = false) {
   const dueImmagini = !!(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
   const ruota = c.layout === 'flip' || (c.keywords || []).includes('Aftermath');
   $('gira').hidden = !(dueImmagini || ruota);
+  $('cornice').classList.toggle('con-icona', dueImmagini || ruota);
   // Icona sull'angolo della carta: frecce opposte per il retro, freccia circolare per ruotare.
   $('gira').setAttribute('aria-label', dueImmagini ? 'Mostra il retro' : 'Ruota la carta');
   $('gira').innerHTML = dueImmagini
