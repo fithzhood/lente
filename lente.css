@@ -205,7 +205,7 @@ button, input, a { font: inherit; color: inherit; }
 .base { display: flex; gap: 6px; margin-bottom: 4px; }
 .base button {
   flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--linea);
-  background: var(--rialzo); font-size: 14px;
+  background: var(--rialzo); font-size: 14px; white-space: nowrap; padding: 0 4px;
 }
 .base button[aria-checked="true"] { border-color: var(--mirino); color: var(--mirino); font-weight: 600; }
 .riga-totale { display: flex; justify-content: space-between; align-items: baseline; }
