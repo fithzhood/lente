@@ -17,6 +17,9 @@ const SOGLIA = 0.8;          // somiglianza minima fra testo letto e nome
 const PAUSA_LETTURA = 300;   // ms fra una lettura e la successiva
 
 const $ = (id) => document.getElementById(id);
+// Versione: il numero del ?v=N con cui il workflow carica questo file (uno per
+// pubblicazione). In locale non c'e', e la pagina dice "dev".
+const VERSIONE = ((document.currentScript && document.currentScript.src || '').match(/\?v=(\d+)/) || [, 'dev'])[1];
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
 function nativo() {
@@ -866,6 +869,7 @@ function mostraSuggerimenti() {
 }
 
 function avvio() {
+  $('versione').textContent = VERSIONE;
   mostraAlfabeto();
   if (!nativo()) {
     $('fuori-app').hidden = false;

@@ -37,8 +37,8 @@ jobs:
           cp lente.html lente.css lente.js _site/
           # Versione nei link a CSS e JS: una pagina in cache non si ritrova mai
           # con un JavaScript di un'altra versione.
-          sed -i -E "s/lente\.(js|css)\"/lente.\1?v=${GITHUB_SHA::7}\"/g" _site/lente.html
-          grep -o 'lente\.[a-z]*?v=[0-9a-f]*' _site/lente.html
+          sed -i -E "s/lente\.(js|css)\"/lente.\1?v=${GITHUB_RUN_NUMBER}\"/g" _site/lente.html
+          grep -o 'lente\.[a-z]*?v=[0-9]*' _site/lente.html
           python tools/costruisci-dati.py _site
       - uses: actions/upload-pages-artifact@v4
         with:
