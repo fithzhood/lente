@@ -362,6 +362,20 @@ function immagine(c, taglia, faccia = 0) {
   const f = c.card_faces && c.card_faces[faccia];
   return f && f.image_uris ? f.image_uris[taglia] : '';
 }
+function linkCardmarket(url) {
+  try {
+    const u = new URL(url);
+    const tieni = new URLSearchParams();
+    for (const k of ['idProduct', 'searchString']) {
+      if (u.searchParams.has(k)) tieni.set(k, u.searchParams.get(k));
+    }
+    u.pathname = u.pathname.replace(/^\/[a-z]{2}\//, '/it/');
+    u.search = tieni.toString();
+    return u.toString();
+  } catch (e) {
+    return url;
+  }
+}
 function prezzo(p) {
   return p ? euro.format(Number(p)) : '—';
 }
@@ -461,7 +475,9 @@ function apriStampa(i, daStoria = false) {
   const cm = c.purchase_uris && c.purchase_uris.cardmarket;
   const link = $('cardmarket');
   link.hidden = !cm;
-  if (cm) link.href = cm.replace('cardmarket.com/en/', 'cardmarket.com/it/');
+  // Il link di Scryfall porta parametri di referral (referrer, utm_*) che il firewall
+  // di Cardmarket blocca: si tiene solo l'id del prodotto, e si passa alla versione italiana.
+  if (cm) link.href = linkCardmarket(cm);
   if (!daStoria) history.pushState({ s: 'stampa', i }, '');
   mostra('stampa');
 }
