@@ -751,13 +751,14 @@ function apriScambio(daStoria = false) {
   mostra('scambio');
 }
 
-function rigaScambio(x, i) {
+function rigaScambio(lista, x, i) {
   const unit = prezzoVoce(x);
   const comandi = x.fuori
     ? '<button type="button" class="mini rimetti" data-az="rimetti">Rimetti</button>' +
       '<button type="button" class="mini elimina" data-az="elimina">Elimina</button>'
     : '<button type="button" class="mini foil-chip" data-az="foil" aria-pressed="' + x.foil + '">Foil</button>' +
-      '<button type="button" class="mini" data-az="togli">Togli</button>';
+      '<button type="button" class="mini" data-az="togli">Togli</button>' +
+      '<button type="button" class="mini" data-az="sposta">' + (lista === 'mie' ? 'Alle sue' : 'Alle mie') + '</button>';
   return '<li data-i="' + i + '"' + (x.fuori ? ' class="fuori"' : '') + '>' +
     '<img alt="" loading="lazy" src="' + esc(x.img || '') + '">' +
     '<div class="info"><span class="nome">' + esc(x.nome) + '</span>' +
@@ -775,7 +776,7 @@ function disegnaScambio() {
   for (const lista of ['mie', 'sue']) {
     const l = scambio[lista];
     $('lista-' + lista).innerHTML = l.length
-      ? l.map(rigaScambio).join('')
+      ? l.map((x, i) => rigaScambio(lista, x, i)).join('')
       : '<li class="vuota">Nessuna carta. Apri una stampa e tocca ' +
         (lista === 'mie' ? 'Aggiungi alle mie.' : 'Aggiungi alle sue.') + '</li>';
     $('tot-' + lista).textContent = l.length ? prezzo(totale(l)) : '';
@@ -801,7 +802,8 @@ function azioneScambio(e) {
   const b = e.target.closest('button[data-az]');
   if (!b) return;
   const li = b.closest('li');
-  const l = scambio[li.parentElement.dataset.l];
+  const lista = li.parentElement.dataset.l;
+  const l = scambio[lista];
   const i = Number(li.dataset.i);
   const x = l[i];
   if (!x) return;
@@ -811,6 +813,13 @@ function azioneScambio(e) {
   else if (az === 'togli') x.fuori = true;
   else if (az === 'rimetti') x.fuori = false;
   else if (az === 'elimina') l.splice(i, 1);
+  else if (az === 'sposta') {
+    // Carta finita nella lista sbagliata: passa all'altra, sommandosi a una uguale.
+    const altra = scambio[lista === 'mie' ? 'sue' : 'mie'];
+    l.splice(i, 1);
+    const uguale = altra.find((y) => y.k === x.k);
+    if (uguale) { uguale.qta += x.qta; uguale.fuori = false; } else altra.push(x);
+  }
   else if (az === 'foil') { x.foil = !x.foil; x.manuale = null; }
   else if (az === 'prezzo') {
     const ora = prezzoVoce(x);
