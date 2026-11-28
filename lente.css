@@ -130,6 +130,17 @@ button, input, a { font: inherit; color: inherit; }
   background: none; border: 0; border-bottom: 1px solid var(--linea);
 }
 #stampe button > span:nth-child(2) { min-width: 0; } /* il nome del set si accorcia, il prezzo resta intero */
+/* Simbolo dell'edizione nel colore della rarita' */
+.simbolo-set {
+  display: inline-block; width: 1.35em; height: 1.35em; margin-right: 6px; vertical-align: -0.3em;
+  background: var(--rar, var(--carta));
+  -webkit-mask: var(--icona) center / contain no-repeat; mask: var(--icona) center / contain no-repeat;
+}
+.r-common { --rar: #d6d9de; }
+.r-uncommon { --rar: #a9c3d3; }
+.r-rare { --rar: #dcbc62; }
+.r-mythic { --rar: #ec7a3c; }
+.r-special, .r-bonus { --rar: #b993dc; }
 #stampe img { width: 40px; height: 56px; border-radius: 3px; object-fit: cover; background: var(--rialzo); }
 #stampe .ed { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #stampe .det { display: block; font-size: 13px; color: var(--grafite); }

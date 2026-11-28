@@ -151,6 +151,20 @@ def main():
                        {"data": g.get("createdAt", "")[:10], "pezzi": PEZZI})
     print("prezzi", usati, "prodotti,", cambiati, "pezzi cambiati, guida del", g.get("createdAt"))
 
+    # --- Simboli dei set ---
+    # L'icona di un set di solito si chiama come il set (m11.svg); le eccezioni
+    # (promo, The List, ...) usano l'icona di un altro set. Si salvano solo quelle.
+    req = urllib.request.Request("https://api.scryfall.com/sets", headers=UA)
+    with urllib.request.urlopen(req) as r:
+        sets = json.load(r)["data"]
+    eccezioni = {}
+    for s in sets:
+        icona = s.get("icon_svg_uri", "").rsplit("/", 1)[-1].split("?")[0].removesuffix(".svg")
+        if icona and icona != s["code"]:
+            eccezioni[s["code"]] = icona
+    scrivi_se_cambiato(os.path.join(uscita, "simboli.json"), eccezioni)
+    print("simboli", len(sets), "set,", len(eccezioni), "con icona di un altro set")
+
 
 if __name__ == "__main__":
     main()

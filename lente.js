@@ -452,14 +452,14 @@ async function apriCarta(voce, daStoria = false) {
   caricaItaliano(nomeEn, voce);
   $('quante').textContent = stampe.length;
   $('carta-stato').textContent = '';
-  vista.prezzi = await prezziDi(nomeEn);
+  [vista.prezzi] = await Promise.all([prezziDi(nomeEn), caricaIconeSet()]);
   if (vista.voce !== voce) return;
   if (prezzi.data) $('data-prezzi').textContent = 'Prezzi Cardmarket del ' + dataLunga(prezzi.data) + '.';
   $('stampe').innerHTML = stampe.map((c, i) => {
     const p = prezziStampa(c);
     return '<li><button type="button" data-i="' + i + '">' +
       '<img loading="lazy" alt="" src="' + esc(immagine(c, 'small')) + '">' +
-      '<span><span class="ed">' + esc(c.set_name) + '</span>' +
+      '<span><span class="ed">' + iconaSet(c) + esc(c.set_name) + '</span>' +
       '<span class="det">' + esc(c.set.toUpperCase()) + ' · ' + esc(c.collector_number) + ' · ' + esc((c.released_at || '').slice(0, 4)) + '</span></span>' +
       '<span class="pr"><span class="trend">' + prezzo(p.trend) + '</span>' +
       (p.trendFoil ? '<span class="foil">' + prezzo(p.trendFoil) + '</span>' : '') + '</span>' +
@@ -543,6 +543,20 @@ async function prezziDi(nomeEn) {
     return {};
   }
 }
+/* Simbolo dell'edizione, colorato per rarita' come sulla carta. L'SVG di Scryfall
+   e' monocromo: si usa come maschera sopra il colore della rarita'. simboli.json
+   (dal workflow) elenca solo i set che usano l'icona di un altro set. */
+let iconeSet = null;
+async function caricaIconeSet() {
+  if (iconeSet) return;
+  try { iconeSet = await leggiJson('simboli.json'); } catch (e) { iconeSet = {}; }
+}
+function iconaSet(c) {
+  const nome = (iconeSet && iconeSet[c.set]) || c.set;
+  return '<span class="simbolo-set r-' + esc(c.rarity || 'common') + '" aria-hidden="true" style="--icona:url(\'https://svgs.scryfall.io/sets/' +
+    encodeURIComponent(nome) + '.svg\')"></span>';
+}
+
 function prezziStampa(c) {
   const v = (vista.prezzi || {})[c.cardmarket_id];
   if (!v) return { trend: c.prices.eur, trendFoil: c.prices.eur_foil, guida: false };
@@ -592,7 +606,8 @@ function apriStampa(i, daStoria = false) {
   vista.stampa = c;
   vista.faccia = 0;
   vista.versioni = [c];
-  $('stampa-sotto').textContent = c.set_name + ' · ' + c.set.toUpperCase() + ' ' + c.collector_number + ' · ' + (c.released_at || '').slice(0, 4);
+  $('stampa-sotto').innerHTML = iconaSet(c) +
+    esc(c.set_name + ' · ' + c.set.toUpperCase() + ' ' + c.collector_number + ' · ' + (c.released_at || '').slice(0, 4));
   const dueImmagini = !!(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
   const ruota = c.layout === 'flip' || (c.keywords || []).includes('Aftermath');
   $('gira').hidden = !(dueImmagini || ruota);
@@ -736,7 +751,7 @@ function aggiungiAScambio(lista) {
     if (esiste.fuori) esiste.fuori = false; else esiste.qta++;
   } else {
     l.push({
-      k: chiave, nome: $('stampa-nome').textContent, set: c.set.toUpperCase(), cn: c.collector_number,
+      k: chiave, nome: $('stampa-nome').textContent, set: c.set.toUpperCase(), cn: c.collector_number, rar: c.rarity,
       lang: v.lang, img: immagine(senza ? c : v, 'small'), p: prezziStampa(c), foil, qta: 1,
       manuale: null, fuori: false,
     });
@@ -747,8 +762,9 @@ function aggiungiAScambio(lista) {
     ' (' + n + (n === 1 ? ' copia' : ' copie') + '). <button type="button" class="collegamento-inline" id="vedi-scambio">Vedi lo scambio</button>';
 }
 
-function apriScambio(daStoria = false) {
+async function apriScambio(daStoria = false) {
   if (!daStoria) vai({ s: 'scambio' });
+  await caricaIconeSet();
   $('scambio-stato').textContent = '';
   disegnaScambio();
   mostra('scambio');
@@ -765,7 +781,7 @@ function rigaScambio(lista, x, i) {
   return '<li data-i="' + i + '"' + (x.fuori ? ' class="fuori"' : '') + '>' +
     '<img alt="" loading="lazy" src="' + esc(x.img || '') + '">' +
     '<div class="info"><span class="nome">' + esc(x.nome) + '</span>' +
-    '<span class="det">' + esc(x.set) + ' · ' + esc(sigla(x.lang)) + (x.fuori ? ' · tolta' : '') + ' ' + comandi + '</span></div>' +
+    '<span class="det"><span>' + iconaSet({ set: x.set.toLowerCase(), rarity: x.rar }) + esc(x.set) + '</span> · ' + esc(sigla(x.lang)) + (x.fuori ? ' · tolta' : '') + ' ' + comandi + '</span></div>' +
     '<div class="quant"><button type="button" data-az="meno" aria-label="Una copia in meno"' + (x.qta <= 1 || x.fuori ? ' disabled' : '') + '>−</button>' +
     '<span>' + x.qta + '</span><button type="button" data-az="piu" aria-label="Una copia in più"' + (x.fuori ? ' disabled' : '') + '>+</button></div>' +
     '<button type="button" class="prezzo-riga' + (x.manuale != null ? ' manuale' : '') + '" data-az="prezzo" aria-label="Cambia il prezzo"' + (x.fuori ? ' disabled' : '') + '>' +
