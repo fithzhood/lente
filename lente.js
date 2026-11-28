@@ -585,7 +585,11 @@ function apriStampa(i, daStoria = false) {
   const dueImmagini = !!(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
   const ruota = c.layout === 'flip' || (c.keywords || []).includes('Aftermath');
   $('gira').hidden = !(dueImmagini || ruota);
-  $('gira').textContent = dueImmagini ? 'Gira la carta' : 'Ruota la carta';
+  // Icona sull'angolo della carta: frecce opposte per il retro, freccia circolare per ruotare.
+  $('gira').setAttribute('aria-label', dueImmagini ? 'Mostra il retro' : 'Ruota la carta');
+  $('gira').innerHTML = dueImmagini
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4"/><path d="M20 16H6l4 4"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
   $('lingue').innerHTML = '';
   mostraVersione(c.lang);
   caricaVersioni(c);

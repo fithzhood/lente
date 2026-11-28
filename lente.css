@@ -152,6 +152,13 @@ button, input, a { font: inherit; color: inherit; }
   transform: translate(-50%, -50%) rotate(var(--giro, 0deg));
   border-radius: 4.7% / 3.4%; background: var(--rialzo); object-fit: cover;
 }
+.icona {
+  position: absolute; right: 6px; bottom: 6px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .25); background: rgba(18, 19, 22, .82); color: var(--carta);
+}
+.icona svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
 .cornice.orizzontale #stampa-img { width: calc(100cqw * 488 / 680); height: 100cqw; }
 @media (prefers-reduced-motion: no-preference) {
   #stampa-img { transition: transform .25s ease-out; }
