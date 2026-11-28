@@ -140,7 +140,7 @@ button, input, a { font: inherit; color: inherit; }
 /* --- Stampa --- */
 .stampa-corpo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 #stampa-img {
-  width: min(100%, 44svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
+  width: min(100%, 38svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
   background: var(--rialzo); object-fit: cover;
 }
 .prezzi { border-collapse: collapse; font-variant-numeric: tabular-nums; width: min(100%, 360px); }
@@ -150,6 +150,10 @@ button, input, a { font: inherit; color: inherit; }
 .prezzi tbody tr + tr { border-top: 1px solid var(--linea); }
 .prezzi tbody tr:nth-child(2) td { font-weight: 600; }
 #stampa-data { margin: 0; }
+.lingue { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.lingue .chip { min-width: 48px; height: 40px; padding: 0 10px; border-radius: 20px; font-size: 14px; }
+.lingue .chip[aria-pressed="true"] { border-color: var(--mirino); color: var(--mirino); }
+#nota-img { margin: 0; text-align: center; }
 .largo {
   display: flex; align-items: center; justify-content: center;
   width: min(100%, 360px); text-decoration: none; margin-top: 4px;

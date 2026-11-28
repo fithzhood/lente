@@ -365,13 +365,17 @@ function immagine(c, taglia, faccia = 0) {
   const f = c.card_faces && c.card_faces[faccia];
   return f && f.image_uris ? f.image_uris[taglia] : '';
 }
-function linkCardmarket(url) {
+// Codici lingua dei filtri di Cardmarket
+const LINGUE_CM = { en: 1, fr: 2, de: 3, es: 4, it: 5, zhs: 6, ja: 7, pt: 8, ru: 9, ko: 10, zht: 11 };
+const SIGLE = { zhs: 'ZH S', zht: 'ZH T' };
+function linkCardmarket(url, lingua) {
   try {
     const u = new URL(url);
     const tieni = new URLSearchParams();
     for (const k of ['idProduct', 'searchString']) {
       if (u.searchParams.has(k)) tieni.set(k, u.searchParams.get(k));
     }
+    if (LINGUE_CM[lingua]) tieni.set('language', LINGUE_CM[lingua]);
     u.pathname = u.pathname.replace(/^\/[a-z]{2}\//, '/it/');
     u.search = tieni.toString();
     return u.toString();
@@ -401,7 +405,8 @@ async function apriCarta(voce, daStoria = false) {
   vista.testoLocale = null;
   vista.stampe = [];
   const lingue = voce.l.split(',');
-  vista.lingua = lingue.includes('it') ? 'it' : lingue[0];
+  // Un nome inglese puo' stare anche su stampe straniere: se c'e' 'en', la carta e' inglese.
+  vista.lingua = lingue.includes('en') ? 'en' : lingue.includes('it') ? 'it' : lingue[0];
   $('carta-nome').textContent = voce.n;
   $('carta-sotto').textContent = voce.n === nomeEn ? '' : nomeEn;
   $('oracle').innerHTML = '';
@@ -575,11 +580,12 @@ function apriStampa(i, daStoria = false) {
   if (!c) return;
   vista.stampa = c;
   vista.faccia = 0;
-  $('stampa-nome').textContent = c.name;
+  vista.versioni = [c];
   $('stampa-sotto').textContent = c.set_name + ' · ' + c.set.toUpperCase() + ' ' + c.collector_number + ' · ' + (c.released_at || '').slice(0, 4);
-  $('stampa-img').src = immagine(c, 'large');
-  $('stampa-img').alt = c.name;
   $('gira').hidden = !(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
+  $('lingue').innerHTML = '';
+  mostraVersione(c.lang);
+  caricaVersioni(c);
   const p = prezziStampa(c);
   const righe = p.guida
     ? [['Da', p.da, p.daFoil], ['Trend', p.trend, p.trendFoil], ['Media 7 giorni', p.media7, p.media7Foil], ['Media 30 giorni', p.media30, p.media30Foil]]
@@ -588,17 +594,50 @@ function apriStampa(i, daStoria = false) {
     '<thead><tr><th></th><th class="trend">Normale</th><th class="foil">Foil</th></tr></thead><tbody>' +
     righe.map(([n, a, b]) => '<tr><th>' + n + '</th><td>' + prezzo(a) + '</td><td>' + prezzo(b) + '</td></tr>').join('') +
     '</tbody>';
-  $('stampa-data').textContent = p.guida && prezzi.data
-    ? 'Prezzi Cardmarket del ' + dataLunga(prezzi.data) + '.'
-    : 'Prezzo trend da Scryfall.';
+  $('stampa-data').textContent = (p.guida && prezzi.data
+    ? 'Prezzi Cardmarket del ' + dataLunga(prezzi.data)
+    : 'Prezzo trend da Scryfall') + ', su tutte le lingue.';
+  if (!daStoria) history.pushState({ s: 'stampa', i }, '');
+  mostra('stampa');
+}
+
+/* La stessa stampa nelle altre lingue: immagine e link Cardmarket filtrato */
+async function caricaVersioni(c) {
+  let vv = [];
+  try {
+    const q = 'set:' + c.set + ' cn:"' + c.collector_number + '" lang:any';
+    const r = await scryfall('/cards/search?unique=prints&q=' + encodeURIComponent(q));
+    vv = (r.data || []).filter((v) => v.name === c.name);
+  } catch (e) { vv = []; }
+  if (vista.stampa !== c || vv.length < 2) return;
+  vista.versioni = vv;
+  const scelta = vv.some((v) => v.lang === vista.lingua) ? vista.lingua : c.lang;
+  $('lingue').innerHTML = vv.map((v) =>
+    '<button type="button" class="chip" data-lang="' + v.lang + '" aria-label="' + esc(LINGUE[v.lang] || v.lang) + '">' +
+    esc(SIGLE[v.lang] || v.lang.toUpperCase()) + '</button>').join('');
+  mostraVersione(scelta);
+}
+
+function mostraVersione(lingua) {
+  const c = vista.stampa;
+  const v = vista.versioni.find((x) => x.lang === lingua) || c;
+  vista.versione = v;
+  vista.faccia = 0;
+  for (const b of $('lingue').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.lang === v.lang));
+  // Le versioni straniere senza scansione hanno un'immagine segnaposto: si usa quella inglese.
+  const senza = ['placeholder', 'missing'].includes(v.image_status);
+  $('stampa-img').src = immagine(senza ? c : v, 'large');
+  $('stampa-img').alt = v.printed_name || v.name;
+  $('nota-img').hidden = !(senza && v !== c);
+  $('nota-img').textContent = 'Immagine della versione inglese: quella in ' + (LINGUE[v.lang] || v.lang) + ' su Scryfall non c\'è.';
+  $('stampa-nome').textContent = v.printed_name || v.name;
   const cm = c.purchase_uris && c.purchase_uris.cardmarket;
   const link = $('cardmarket');
   link.hidden = !cm;
   // Il link di Scryfall porta parametri di referral (referrer, utm_*) che il firewall
-  // di Cardmarket blocca: si tiene solo l'id del prodotto, e si passa alla versione italiana.
-  if (cm) link.href = linkCardmarket(cm);
-  if (!daStoria) history.pushState({ s: 'stampa', i }, '');
-  mostra('stampa');
+  // di Cardmarket blocca: si tiene solo l'id del prodotto, piu' il filtro sulla lingua.
+  if (cm) link.href = linkCardmarket(cm, v.lang);
+  link.textContent = 'Copie in ' + (LINGUE[v.lang] || v.lang) + ' su Cardmarket';
 }
 
 /* ------------------------------------------------------------------ */
@@ -688,9 +727,17 @@ function avvio() {
     const b = e.target.closest('button');
     if (b) apriStampa(Number(b.dataset.i));
   });
+  $('lingue').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    vista.lingua = b.dataset.lang;
+    mostraVersione(b.dataset.lang);
+  });
   $('gira').addEventListener('click', () => {
     vista.faccia = 1 - vista.faccia;
-    $('stampa-img').src = immagine(vista.stampa, 'large', vista.faccia);
+    const v = vista.versione || vista.stampa;
+    const src = ['placeholder', 'missing'].includes(v.image_status) ? vista.stampa : v;
+    $('stampa-img').src = immagine(src, 'large', vista.faccia);
   });
 
   document.addEventListener('visibilitychange', () => {
