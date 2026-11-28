@@ -582,7 +582,10 @@ function apriStampa(i, daStoria = false) {
   vista.faccia = 0;
   vista.versioni = [c];
   $('stampa-sotto').textContent = c.set_name + ' · ' + c.set.toUpperCase() + ' ' + c.collector_number + ' · ' + (c.released_at || '').slice(0, 4);
-  $('gira').hidden = !(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
+  const dueImmagini = !!(c.card_faces && c.card_faces[1] && c.card_faces[1].image_uris);
+  const ruota = c.layout === 'flip' || (c.keywords || []).includes('Aftermath');
+  $('gira').hidden = !(dueImmagini || ruota);
+  $('gira').textContent = dueImmagini ? 'Gira la carta' : 'Ruota la carta';
   $('lingue').innerHTML = '';
   mostraVersione(c.lang);
   caricaVersioni(c);
@@ -599,6 +602,23 @@ function apriStampa(i, daStoria = false) {
     : 'Prezzo trend da Scryfall') + ', su tutte le lingue.';
   if (!daStoria) history.pushState({ s: 'stampa', i }, '');
   mostra('stampa');
+}
+
+/* Verso in cui si legge la carta (come la mostra Scryfall):
+   split: orizzontale, girata di 90 gradi in senso orario;
+   aftermath: la seconda meta' si legge girando di 90 gradi in senso antiorario;
+   battaglie: il fronte e' orizzontale; flip: la seconda meta' e' capovolta. */
+function orienta() {
+  const c = vista.stampa;
+  const f = vista.faccia;
+  const fronte = (c.card_faces && c.card_faces[0]) || c;
+  let giro = 0;
+  if ((c.keywords || []).includes('Aftermath')) giro = f ? -90 : 0;
+  else if (c.layout === 'split') giro = 90;
+  else if (c.layout === 'flip') giro = f ? 180 : 0;
+  else if (f === 0 && /\bBattle\b/.test(fronte.type_line || '')) giro = 90;
+  $('cornice').classList.toggle('orizzontale', Math.abs(giro) === 90);
+  $('stampa-img').style.setProperty('--giro', giro + 'deg');
 }
 
 /* La stessa stampa nelle altre lingue: immagine e link Cardmarket filtrato */
@@ -627,6 +647,7 @@ function mostraVersione(lingua) {
   // Le versioni straniere senza scansione hanno un'immagine segnaposto: si usa quella inglese.
   const senza = ['placeholder', 'missing'].includes(v.image_status);
   $('stampa-img').src = immagine(senza ? c : v, 'large');
+  orienta();
   const facce = (v.card_faces || []).map((f) => f.printed_name).filter(Boolean);
   let nome = v.printed_name || (facce.length ? facce.join(' // ') : v.name);
   // Scryfall a volte riporta sulle facce straniere il nome inglese: in quel caso,
@@ -744,6 +765,7 @@ function avvio() {
     const v = vista.versione || vista.stampa;
     const src = ['placeholder', 'missing'].includes(v.image_status) ? vista.stampa : v;
     $('stampa-img').src = immagine(src, 'large', vista.faccia);
+    orienta();
   });
 
   document.addEventListener('visibilitychange', () => {

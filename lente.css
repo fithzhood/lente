@@ -139,9 +139,22 @@ button, input, a { font: inherit; color: inherit; }
 
 /* --- Stampa --- */
 .stampa-corpo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* La cornice ha la forma in cui la carta si legge; l'immagine dentro ruota.
+   Split e battaglie sono orizzontali: la cornice diventa larga e l'immagine,
+   ruotata di 90 gradi, ne prende l'altezza come larghezza. */
+.cornice {
+  position: relative; flex: none; width: min(100%, 38svh * .716); aspect-ratio: 488 / 680;
+  container-type: inline-size;
+}
+.cornice.orizzontale { width: min(100%, 420px); aspect-ratio: 680 / 488; }
 #stampa-img {
-  width: min(100%, 38svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
-  background: var(--rialzo); object-fit: cover;
+  position: absolute; left: 50%; top: 50%; width: 100%; height: 100%;
+  transform: translate(-50%, -50%) rotate(var(--giro, 0deg));
+  border-radius: 4.7% / 3.4%; background: var(--rialzo); object-fit: cover;
+}
+.cornice.orizzontale #stampa-img { width: calc(100cqw * 488 / 680); height: 100cqw; }
+@media (prefers-reduced-motion: no-preference) {
+  #stampa-img { transition: transform .25s ease-out; }
 }
 .prezzi { border-collapse: collapse; font-variant-numeric: tabular-nums; width: min(100%, 360px); }
 .prezzi th, .prezzi td { padding: 6px 4px; text-align: right; font-size: 16px; }
