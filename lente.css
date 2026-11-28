@@ -139,7 +139,7 @@ button, input, a { font: inherit; color: inherit; }
 /* --- Stampa --- */
 .stampa-corpo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 #stampa-img {
-  width: min(100%, 52svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
+  width: min(100%, 44svh * .716); aspect-ratio: 488 / 680; border-radius: 4.7% / 3.4%;
   background: var(--rialzo); object-fit: cover;
 }
 .prezzi { border-collapse: collapse; font-variant-numeric: tabular-nums; width: min(100%, 360px); }
