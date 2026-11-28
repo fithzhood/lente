@@ -393,6 +393,13 @@ function prezzo(p) {
 
 const vista = { carta: null, voce: null, stampe: [], stampa: null, faccia: 0, stampato: false, testoLocale: null };
 
+/* Ogni schermata aperta aggiunge un passo alla storia con la sua profondita' d:
+   il tasto della carta successiva torna indietro di d passi, fino alla fotocamera. */
+function vai(stato) {
+  const d = ((history.state && history.state.d) || 0) + 1;
+  history.pushState({ ...stato, d }, '');
+}
+
 function mostra(id) {
   for (const s of document.querySelectorAll('.schermo')) s.hidden = s.id !== id;
   $('nuova').hidden = id === 'scan';
@@ -423,7 +430,7 @@ async function apriCarta(voce, daStoria = false) {
   $('data-prezzi').textContent = '';
   $('carta-stato').className = 'stato-blocco';
   $('carta-stato').textContent = 'Carico le stampe…';
-  if (!daStoria) history.pushState({ s: 'carta', voce }, '');
+  if (!daStoria) vai({ s: 'carta', voce });
   mostra('carta');
   scan.ultimo = null;
   let stampe;
@@ -606,7 +613,9 @@ function apriStampa(i, daStoria = false) {
   $('stampa-data').textContent = (p.guida && prezzi.data
     ? 'Prezzi Cardmarket del ' + dataLunga(prezzi.data)
     : 'Prezzo trend da Scryfall') + ', su tutte le lingue.';
-  if (!daStoria) history.pushState({ s: 'stampa', i }, '');
+  if (!daStoria) vai({ s: 'stampa', i });
+  $('agg-stato').textContent = '';
+  $('agg-foil').checked = false;
   mostra('stampa');
 }
 
@@ -674,6 +683,162 @@ function mostraVersione(lingua) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Scambio                                                             */
+/* ------------------------------------------------------------------ */
+
+// Due liste, "mie" e "sue", salvate sul telefono. Ogni voce tiene una copia dei
+// prezzi del giorno in cui e' stata aggiunta; il prezzo scritto a mano vince sempre.
+// Una voce "fuori" e' tolta dalla trattativa: resta visibile, non conta nei totali,
+// e torna dentro con un tocco. Si elimina davvero solo una voce gia' tolta.
+const BASI = { trend: 'trend', da: 'minimi', media30: 'medi a 30 giorni' };
+let scambio = leggiScambio();
+
+function leggiScambio() {
+  try {
+    const s = JSON.parse(localStorage.getItem('lente-scambio'));
+    if (s && Array.isArray(s.mie) && Array.isArray(s.sue)) return { base: 'trend', ...s };
+  } catch (e) { /* scambio illeggibile: si riparte vuoti */ }
+  return { mie: [], sue: [], base: 'trend' };
+}
+function salvaScambio() {
+  localStorage.setItem('lente-scambio', JSON.stringify(scambio));
+  contaScambio();
+}
+function dentro(lista) { return lista.filter((x) => !x.fuori); }
+function copie(lista) { return dentro(lista).reduce((n, x) => n + x.qta, 0); }
+function contaScambio() {
+  const n = copie(scambio.mie) + copie(scambio.sue);
+  $('conta-scambio').textContent = n ? '· ' + n : '';
+}
+function prezzoVoce(x) {
+  if (x.manuale != null) return x.manuale;
+  const p = x.p || {};
+  const v = p[scambio.base + (x.foil ? 'Foil' : '')] ?? p[x.foil ? 'trendFoil' : 'trend'];
+  return v != null && v !== '' ? Number(v) : null;
+}
+function totale(lista) {
+  return dentro(lista).reduce((t, x) => t + (prezzoVoce(x) || 0) * x.qta, 0);
+}
+function sigla(lang) { return SIGLE[lang] || lang.toUpperCase(); }
+
+function aggiungiAScambio(lista) {
+  const c = vista.stampa;
+  const v = vista.versione || c;
+  const foil = $('agg-foil').checked;
+  const senza = ['placeholder', 'missing'].includes(v.image_status);
+  const chiave = c.id + '|' + v.lang + '|' + (foil ? 'f' : 'n');
+  const l = scambio[lista];
+  const esiste = l.find((x) => x.k === chiave);
+  if (esiste) {
+    if (esiste.fuori) esiste.fuori = false; else esiste.qta++;
+  } else {
+    l.push({
+      k: chiave, nome: $('stampa-nome').textContent, set: c.set.toUpperCase(), cn: c.collector_number,
+      lang: v.lang, img: immagine(senza ? c : v, 'small'), p: prezziStampa(c), foil, qta: 1,
+      manuale: null, fuori: false,
+    });
+  }
+  salvaScambio();
+  const n = copie(l);
+  $('agg-stato').innerHTML = (lista === 'mie' ? 'Aggiunta alle tue carte' : 'Aggiunta alle sue carte') +
+    ' (' + n + (n === 1 ? ' copia' : ' copie') + '). <button type="button" class="collegamento-inline" id="vedi-scambio">Vedi lo scambio</button>';
+}
+
+function apriScambio(daStoria = false) {
+  if (!daStoria) vai({ s: 'scambio' });
+  $('scambio-stato').textContent = '';
+  disegnaScambio();
+  mostra('scambio');
+}
+
+function rigaScambio(x, i) {
+  const unit = prezzoVoce(x);
+  const comandi = x.fuori
+    ? '<button type="button" class="mini rimetti" data-az="rimetti">Rimetti</button>' +
+      '<button type="button" class="mini elimina" data-az="elimina">Elimina</button>'
+    : '<button type="button" class="mini foil-chip" data-az="foil" aria-pressed="' + x.foil + '">Foil</button>' +
+      '<button type="button" class="mini" data-az="togli">Togli</button>';
+  return '<li data-i="' + i + '"' + (x.fuori ? ' class="fuori"' : '') + '>' +
+    '<img alt="" loading="lazy" src="' + esc(x.img || '') + '">' +
+    '<div class="info"><span class="nome">' + esc(x.nome) + '</span>' +
+    '<span class="det">' + esc(x.set) + ' · ' + esc(sigla(x.lang)) + (x.fuori ? ' · tolta' : '') + ' ' + comandi + '</span></div>' +
+    '<div class="quant"><button type="button" data-az="meno" aria-label="Una copia in meno"' + (x.qta <= 1 || x.fuori ? ' disabled' : '') + '>−</button>' +
+    '<span>' + x.qta + '</span><button type="button" data-az="piu" aria-label="Una copia in più"' + (x.fuori ? ' disabled' : '') + '>+</button></div>' +
+    '<button type="button" class="prezzo-riga' + (x.manuale != null ? ' manuale' : '') + '" data-az="prezzo" aria-label="Cambia il prezzo"' + (x.fuori ? ' disabled' : '') + '>' +
+    prezzo(unit == null ? null : unit * x.qta) +
+    (x.qta > 1 || x.manuale != null ? '<small>' + prezzo(unit) + (x.manuale != null ? ' a mano' : ' l\'una') + '</small>' : '') +
+    '</button></li>';
+}
+
+function disegnaScambio() {
+  for (const b of $('base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.base === scambio.base));
+  for (const lista of ['mie', 'sue']) {
+    const l = scambio[lista];
+    $('lista-' + lista).innerHTML = l.length
+      ? l.map(rigaScambio).join('')
+      : '<li class="vuota">Nessuna carta. Apri una stampa e tocca ' +
+        (lista === 'mie' ? 'Aggiungi alle mie.' : 'Aggiungi alle sue.') + '</li>';
+    $('tot-' + lista).textContent = l.length ? prezzo(totale(l)) : '';
+  }
+  const mie = totale(scambio.mie), sue = totale(scambio.sue);
+  const diff = Math.round((mie - sue) * 100) / 100;
+  const vuoto = !scambio.mie.length && !scambio.sue.length;
+  $('pareggio').hidden = vuoto;
+  $('pareggio').innerHTML = Math.abs(diff) < 0.01 ? 'Scambio pari.'
+    : diff > 0 ? 'Il tuo amico aggiunge <strong>' + prezzo(diff) + '</strong> per pareggiare.'
+    : 'Aggiungi tu <strong>' + prezzo(-diff) + '</strong> per pareggiare.';
+  const tutte = [...dentro(scambio.mie), ...dentro(scambio.sue)];
+  const senzaPrezzo = tutte.filter((x) => prezzoVoce(x) == null).length;
+  $('scambio-nota').textContent = vuoto ? '' :
+    'Prezzi ' + BASI[scambio.base] + ' Cardmarket su tutte le lingue. Tocca un prezzo per cambiarlo.' +
+    (senzaPrezzo ? ' ' + senzaPrezzo + (senzaPrezzo === 1 ? ' carta è senza prezzo e conta zero.' : ' carte sono senza prezzo e contano zero.') : '');
+  $('scambio-sotto').textContent = vuoto ? '' : 'Dai ' + copie(scambio.mie) + ', ricevi ' + copie(scambio.sue);
+  $('copia-scambio').disabled = vuoto;
+  $('svuota-scambio').disabled = vuoto;
+}
+
+function azioneScambio(e) {
+  const b = e.target.closest('button[data-az]');
+  if (!b) return;
+  const li = b.closest('li');
+  const l = scambio[li.parentElement.dataset.l];
+  const i = Number(li.dataset.i);
+  const x = l[i];
+  if (!x) return;
+  const az = b.dataset.az;
+  if (az === 'piu') x.qta++;
+  else if (az === 'meno') x.qta = Math.max(1, x.qta - 1);
+  else if (az === 'togli') x.fuori = true;
+  else if (az === 'rimetti') x.fuori = false;
+  else if (az === 'elimina') l.splice(i, 1);
+  else if (az === 'foil') { x.foil = !x.foil; x.manuale = null; }
+  else if (az === 'prezzo') {
+    const ora = prezzoVoce(x);
+    const r = prompt('Prezzo di una copia di ' + x.nome + ', in euro. Lascia vuoto per tornare al prezzo Cardmarket.',
+      ora == null ? '' : ora.toFixed(2).replace('.', ','));
+    if (r === null) return;
+    const n = Number(r.replace(',', '.').trim());
+    x.manuale = r.trim() === '' || isNaN(n) ? null : Math.round(n * 100) / 100;
+  }
+  salvaScambio();
+  disegnaScambio();
+}
+
+function testoScambio() {
+  const riga = (x) => {
+    const u = prezzoVoce(x);
+    return x.qta + '× ' + x.nome + ' (' + x.set + ', ' + sigla(x.lang) + (x.foil ? ', foil' : '') + ') ' +
+      (u == null ? '—' : prezzo(u * x.qta));
+  };
+  const mie = totale(scambio.mie), sue = totale(scambio.sue), diff = mie - sue;
+  return ['Scambio, prezzi ' + BASI[scambio.base] + ' Cardmarket' + (prezzi.data ? ' del ' + dataBreve(prezzi.data) : ''), '',
+    'Le mie carte: ' + prezzo(mie), ...dentro(scambio.mie).map(riga), '',
+    'Le sue carte: ' + prezzo(sue), ...dentro(scambio.sue).map(riga), '',
+    Math.abs(diff) < 0.01 ? 'Scambio pari.' : diff > 0 ? 'Differenza: ' + prezzo(diff) + ' a mio favore.' : 'Differenza: ' + prezzo(-diff) + ' a suo favore.',
+  ].join('\n');
+}
+
+/* ------------------------------------------------------------------ */
 /* Avvio                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -711,6 +876,7 @@ function avvio() {
     const s = e.state || { s: 'scan' };
     if (s.s === 'stampa') apriStampa(s.i, true);
     else if (s.s === 'carta') { if (vista.voce && vista.voce.n === s.voce.n && vista.stampe.length) mostra('carta'); else apriCarta(s.voce, true); }
+    else if (s.s === 'scambio') apriScambio(true);
     else mostra('scan');
   });
   for (const b of document.querySelectorAll('.indietro')) b.addEventListener('click', () => history.back());
@@ -746,10 +912,39 @@ function avvio() {
   });
 
   $('cambia-testo').addEventListener('click', cambiaTesto);
+  contaScambio();
+  $('apri-scambio').addEventListener('click', () => apriScambio());
+  $('agg-mie').addEventListener('click', () => aggiungiAScambio('mie'));
+  $('agg-sue').addEventListener('click', () => aggiungiAScambio('sue'));
+  $('agg-stato').addEventListener('click', (e) => { if (e.target.id === 'vedi-scambio') apriScambio(); });
+  $('lista-mie').addEventListener('click', azioneScambio);
+  $('lista-sue').addEventListener('click', azioneScambio);
+  $('base').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-base]');
+    if (!b) return;
+    scambio.base = b.dataset.base;
+    salvaScambio();
+    disegnaScambio();
+  });
+  $('copia-scambio').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(testoScambio());
+      $('scambio-stato').textContent = 'Elenco copiato: incollalo in un messaggio.';
+    } catch (e) {
+      $('scambio-stato').textContent = 'Copia non riuscita.';
+    }
+  });
+  $('svuota-scambio').addEventListener('click', () => {
+    if (!confirm('Svuotare lo scambio? Le carte di tutte e due le liste vengono eliminate.')) return;
+    scambio = { mie: [], sue: [], base: scambio.base };
+    salvaScambio();
+    disegnaScambio();
+    $('scambio-stato').textContent = '';
+  });
   // Un tocco e si torna alla fotocamera, da qualunque schermata: si risale la storia
   // (carta = 1 passo, stampa = 2) cosi' anche il tasto Indietro resta coerente.
   $('nuova').addEventListener('click', () => {
-    const passi = !$('stampa').hidden ? 2 : 1;
+    const passi = (history.state && history.state.d) || 1;
     $('campo').value = '';
     $('suggerimenti').hidden = true;
     history.go(-passi);

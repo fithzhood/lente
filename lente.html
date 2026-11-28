@@ -16,6 +16,9 @@
   <div id="fuori-app" hidden>
     <p>La lettura del nome con la fotocamera funziona nell'app Android. Qui puoi cercare la carta per nome.</p>
   </div>
+  <div class="comandi-sinistra">
+    <button id="apri-scambio" class="chip" type="button">Scambio <span id="conta-scambio"></span></button>
+  </div>
   <div class="comandi-alto">
     <button id="alfabeto" class="chip" type="button" aria-label="Alfabeto da leggere">ABC</button>
     <button id="torcia" class="chip" type="button" hidden aria-pressed="false">Torcia</button>
@@ -79,6 +82,40 @@
     <table id="tabella-prezzi" class="prezzi"></table>
     <p id="stampa-data" class="secondario nota"></p>
     <a id="cardmarket" class="primario largo" target="_blank" rel="noopener">Apri su Cardmarket</a>
+    <div class="aggiungi">
+      <label class="spunta"><input type="checkbox" id="agg-foil"> Foil</label>
+      <button id="agg-mie" class="secondo" type="button">Aggiungi alle mie</button>
+      <button id="agg-sue" class="secondo" type="button">Aggiungi alle sue</button>
+    </div>
+    <p id="agg-stato" class="secondario nota" role="status"></p>
+  </div>
+</section>
+
+<section id="scambio" class="schermo" hidden>
+  <header class="testata">
+    <button class="indietro" type="button" aria-label="Torna indietro">‹</button>
+    <div class="titoli">
+      <h1>Scambio</h1>
+      <p id="scambio-sotto" class="secondario"></p>
+    </div>
+  </header>
+  <div class="corpo">
+    <div id="base" class="base" role="radiogroup" aria-label="Prezzo usato per lo scambio">
+      <button type="button" role="radio" data-base="trend">Trend</button>
+      <button type="button" role="radio" data-base="da">Da</button>
+      <button type="button" role="radio" data-base="media30">Media 30 gg</button>
+    </div>
+    <h2 class="sezione riga-totale">Le mie carte <span id="tot-mie"></span></h2>
+    <ul id="lista-mie" class="lista-scambio" data-l="mie"></ul>
+    <h2 class="sezione riga-totale">Le sue carte <span id="tot-sue"></span></h2>
+    <ul id="lista-sue" class="lista-scambio" data-l="sue"></ul>
+    <p id="pareggio" class="pareggio"></p>
+    <p id="scambio-nota" class="secondario nota"></p>
+    <div class="azioni-scambio">
+      <button id="copia-scambio" class="secondo" type="button">Copia l'elenco</button>
+      <button id="svuota-scambio" class="secondo" type="button">Svuota lo scambio</button>
+    </div>
+    <p id="scambio-stato" class="secondario nota" role="status"></p>
   </div>
 </section>
 

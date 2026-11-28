@@ -36,6 +36,7 @@ button, input, a { font: inherit; color: inherit; }
 .comandi-alto {
   position: absolute; top: var(--alto); right: 12px; display: flex; gap: 8px;
 }
+.comandi-sinistra { position: absolute; top: var(--alto); left: 12px; }
 .chip {
   min-width: 56px; height: 44px; padding: 0 14px; border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, .18); background: rgba(18, 19, 22, .72);
@@ -184,6 +185,67 @@ button, input, a { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: center;
   width: min(100%, 360px); text-decoration: none; margin-top: 4px;
 }
+
+/* --- Scambio --- */
+.secondo {
+  min-height: 44px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--mirino); background: none; color: var(--mirino); font-weight: 600;
+}
+.secondo:disabled { border-color: var(--linea); color: var(--grafite); }
+.aggiungi { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: min(100%, 360px); }
+.aggiungi .secondo { flex: 1; }
+.spunta { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; }
+.spunta input { width: 20px; height: 20px; accent-color: var(--foil); }
+#agg-stato { margin: 0; text-align: center; min-height: 1.2em; }
+.collegamento-inline { padding: 0; border: 0; background: none; color: var(--mirino); font: inherit; text-decoration: underline; min-height: 32px; }
+
+.base { display: flex; gap: 6px; margin-bottom: 4px; }
+.base button {
+  flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--linea);
+  background: var(--rialzo); font-size: 14px;
+}
+.base button[aria-checked="true"] { border-color: var(--mirino); color: var(--mirino); font-weight: 600; }
+.riga-totale { display: flex; justify-content: space-between; align-items: baseline; }
+.riga-totale span { font-variant-numeric: tabular-nums; }
+.lista-scambio { list-style: none; margin: 0; padding: 0; }
+.lista-scambio li {
+  display: grid; grid-template-columns: 36px 1fr auto auto; gap: 8px; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid var(--linea);
+}
+.lista-scambio li.vuota { display: block; color: var(--grafite); font-size: 14px; border: 0; }
+/* Carta tolta dalla trattativa: resta in lista, sbiadita e fuori dal totale */
+.lista-scambio li.fuori img, .lista-scambio li.fuori .nome, .lista-scambio li.fuori .quant,
+.lista-scambio li.fuori .prezzo-riga { opacity: .4; }
+.lista-scambio li.fuori .prezzo-riga { text-decoration: line-through; }
+.lista-scambio img { width: 36px; height: 50px; border-radius: 3px; object-fit: cover; background: var(--rialzo); }
+.lista-scambio .info { min-width: 0; }
+.lista-scambio .nome { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.lista-scambio .det { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; color: var(--grafite); }
+.mini {
+  min-height: 32px; padding: 0 9px; border-radius: 16px; font-size: 12px;
+  border: 1px solid var(--linea); background: none; color: var(--grafite);
+}
+.mini.foil-chip[aria-pressed="true"] { border-color: var(--foil); color: var(--foil); }
+.mini.rimetti { border-color: var(--mirino); color: var(--mirino); }
+.mini.elimina { border-color: var(--avviso); color: var(--avviso); }
+.quant { display: flex; align-items: center; }
+.quant button { width: 34px; height: 44px; border: 0; background: none; font-size: 20px; color: var(--mirino); }
+.quant button:disabled { color: var(--linea); }
+.quant span { min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.prezzo-riga {
+  min-width: 64px; min-height: 44px; padding: 0; border: 0; background: none; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.prezzo-riga small { display: block; font-size: 12px; color: var(--grafite); }
+.prezzo-riga.manuale small { color: var(--foil); }
+.pareggio {
+  margin: 16px 0 4px; padding: 12px; border-radius: 10px; background: var(--rialzo);
+  text-align: center; font-size: 17px;
+}
+.pareggio strong { color: var(--trend); }
+.azioni-scambio { display: flex; gap: 8px; margin-top: 8px; }
+.azioni-scambio .secondo { flex: 1; }
+#svuota-scambio { border-color: var(--linea); color: var(--grafite); }
 
 /* Tasto fisso per tornare subito alla fotocamera: sta sopra tutto, quindi le
    schermate di carta e stampa lasciano libero lo spazio in fondo. */
