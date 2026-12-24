@@ -165,6 +165,16 @@ def main():
     scrivi_se_cambiato(os.path.join(uscita, "simboli.json"), eccezioni)
     print("simboli", len(sets), "set,", len(eccezioni), "con icona di un altro set")
 
+    # --- Sigle stampate in basso a sinistra ---
+    # Dal luglio 2014 (Magic 2015) ogni carta porta sigla del set, numero e lingua.
+    # Il valore e' il totale stampato dopo la barra ("097/269"), 0 se non si sa.
+    sigle = {s["code"]: s.get("printed_size") or 0 for s in sets
+             if not s.get("digital") and s.get("released_at", "") >= "2014-07-01"
+             and 3 <= len(s["code"]) <= 5
+             and s.get("set_type") not in ("token", "memorabilia", "minigame")}
+    scrivi_se_cambiato(os.path.join(uscita, "sigle.json"), sigle)
+    print("sigle", len(sigle))
+
 
 if __name__ == "__main__":
     main()

@@ -214,7 +214,9 @@ async function avviaFotocamera() {
   try {
     scan.flusso = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      // Pieno formato 4:3: il codice in basso a sinistra e' alto poco piu' di un
+      // millimetro, e a 1920x1080 arrivano solo 12 pixel per millimetro (qui 20).
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 3264 }, height: { ideal: 2448 } },
     });
   } catch (e) {
     stato('Fotocamera non disponibile. Consenti l\'accesso in Impostazioni › App › Lente › Autorizzazioni, poi riapri l\'app.', 'errore');
@@ -287,19 +289,145 @@ async function leggi() {
   }
 }
 
+/* --- Codice in basso a sinistra: "097/269 U" sopra "KTK • EN" ---
+   Dice edizione, numero e lingua, quindi porta dritto alla stampa esatta. Lo hanno
+   le carte da Magic 2015 in poi; dal 2023 la prima riga e' "U 0097", senza totale. */
+
+const INVITO = 'Metti nella fascia il nome, o il codice in basso a sinistra';
+// Sigle stampate, non quelle ISO: spagnolo SP, giapponese JP, cinese CS e CT.
+const LINGUE_CODICE = {
+  EN: 'en', IT: 'it', FR: 'fr', DE: 'de', SP: 'es', ES: 'es', PT: 'pt', JP: 'ja', JA: 'ja',
+  KR: 'ko', KO: 'ko', RU: 'ru', CS: 'zhs', CT: 'zht',
+};
+const sigle = { totali: null, perForma: new Map() };
+
+// L'OCR scambia lettere e cifre della stessa forma: O con 0, I con 1, S con 5...
+function forma(s) {
+  return s.replace(/[OQ]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2').replace(/G/g, '6');
+}
+async function caricaSigle() {
+  const tutte = await leggiJson('sigle.json');
+  for (const s of Object.keys(tutte)) {
+    const f = forma(s.toUpperCase());
+    sigle.perForma.set(f, [...(sigle.perForma.get(f) || []), s]);
+  }
+  sigle.totali = tutte;
+}
+function siglaDaTesto(t) {
+  if (t.toLowerCase() in sigle.totali) return t.toLowerCase();
+  const simili = sigle.perForma.get(forma(t)) || [];
+  return simili.length === 1 ? simili[0] : null;
+}
+
+/** "KTK • EN" a inizio riga, anche con l'artista attaccato ("ONESPRY SrsANTO"). */
+function setDaRiga(riga) {
+  const r = riga.toUpperCase().replace(/\|/g, 'I').replace(/^[^A-Z0-9]+/, '');
+  for (let n = 5; n >= 3; n--) {
+    const t = r.slice(0, n);
+    if (!/^[A-Z0-9]+$/.test(t) || t.length < n) continue;
+    const set = siglaDaTesto(t);
+    const l = r.slice(n).match(/^[^A-Z0-9]{0,4}([A-Z0-9]{2})/);
+    if (!set || !l) continue;
+    const lingua = Object.keys(LINGUE_CODICE).find((k) => forma(k) === forma(l[1]));
+    if (lingua) return { set, lang: LINGUE_CODICE[lingua] };
+  }
+  return null;
+}
+
+/** "097/269 U" oppure "U 0097": numero, totale se c'e', e se e' una pedina (T). */
+function numeroDaRiga(riga) {
+  const r = riga.toUpperCase();
+  const C = '[0-9OQILSBZ|]';
+  let m = r.match(new RegExp('(' + C + '{3,4})\\s*/\\s*(' + C + '{2,4})\\s*([A-Z])?'));
+  if (m) return { cn: Number(forma(m[1])), totale: Number(forma(m[2])), pedina: m[3] === 'T' };
+  m = r.match(new RegExp('^[^A-Z0-9]*([A-Z])?\\s*(' + C + '{4})(?=\\s|$)'));
+  if (m && /\d/.test(m[2])) return { cn: Number(forma(m[2])), totale: 0, pedina: m[1] === 'T' };
+  return null;
+}
+
+function codiceDaRighe(righe) {
+  if (!sigle.totali) return null;
+  let s = null, n = null;
+  for (const r of righe) { s = s || setDaRiga(r); n = n || numeroDaRiga(r); }
+  if (!s) return null;
+  return { ...s, ...(n && n.cn ? n : { cn: 0, totale: 0, pedina: false }) };
+}
+
+/** Restituisce true se nella fascia c'e' un codice completo di numero. Senza numero
+    non basta: "Domesticated Hydra" comincia come "DOM ES", e centinaia di altri nomi. */
+function valutaCodice(c) {
+  if (!c || !c.cn) return false;
+  const nome = c.set.toUpperCase() + ' ' + c.cn;
+  if (c.pedina) {
+    scan.ultimo = null;
+    $('mirino').classList.remove('letto');
+    stato('Codice ' + esc(nome) + ': è una pedina, Lente non le cerca');
+    return true;
+  }
+  const k = 'codice:' + c.set + '/' + c.cn + '/' + c.lang;
+  scan.volte = scan.ultimo === k ? scan.volte + 1 : 1;
+  scan.ultimo = k;
+  $('mirino').classList.add('letto');
+  stato(esc(nome));
+  // La carta si chiede gia' alla prima lettura, cosi' alla conferma e' pronta.
+  const richiesta = cartaDaCodice(c);
+  // Due letture uguali di fila; tre se il totale stampato non e' quello del set.
+  const totale = sigle.totali[c.set];
+  if (scan.volte < (c.totale && totale && c.totale !== totale ? 3 : 2)) return true;
+  richiesta.then((trovata) => {
+    if (!scan.attiva || scan.ultimo !== k) return;
+    if (!trovata) { stato('Codice ' + esc(nome) + ': nessuna carta con questo numero'); return; }
+    if (navigator.vibrate) navigator.vibrate(30);
+    apriDaCodice(trovata, c.lang);
+  }).catch(() => stato('Scryfall non risponde. Controlla la connessione e riprova.', 'errore'));
+  return true;
+}
+
+let chiesta = { k: '', carta: null };
+function cartaDaCodice(c) {
+  const base = '/cards/' + c.set + '/' + c.cn;
+  if (chiesta.k === base + c.lang) return chiesta.carta;
+  chiesta.k = base + c.lang;
+  chiesta.carta = Promise.all([
+    scryfall(base),
+    c.lang === 'en' ? null : scryfall(base + '/' + c.lang).catch(() => null),
+  ]).then(([en, loc]) => (en.object === 'card' ? { c: en, loc: loc && loc.object === 'card' ? loc : null } : null))
+    .catch((e) => { chiesta.k = ''; throw e; });
+  return chiesta.carta;
+}
+
+/** Apre la scheda della stampa letta; l'elenco delle altre si carica dietro. */
+async function apriDaCodice({ c, loc }, lang) {
+  const e = indice.en.indexOf(c.name);
+  if (e < 0) { stato('Codice letto, ma ' + esc(c.name) + ' non è nell\'elenco dei nomi'); return; }
+  const stampato = loc && (loc.printed_name || (loc.card_faces && loc.card_faces[0].printed_name));
+  const voce = indice.voci.find((v) => v.e === e && v.n === stampato && v.l.split(',').includes(lang)) ||
+    indice.voci.find((v) => v.e === e && v.l === 'en');
+  scan.attiva = false;             // niente altre letture mentre arrivano i prezzi
+  const [p] = await Promise.all([prezziDi(c.name), caricaIconeSet()]);
+  apriCarta(voce, false, c);
+  vista.lingua = lang;
+  vista.prezzi = p;
+  vista.stampe = [c];
+  apriStampa(0);
+}
+
 function valuta(righe) {
   const testo = righe.join(' ').trim();
   if (!testo) {
     scan.ultimo = null;
     $('mirino').classList.remove('letto');
-    stato('Metti il nome della carta nella fascia');
+    stato(INVITO);
     return;
   }
+  const codice = codiceDaRighe(righe);
+  if (valutaCodice(codice)) return;
   const r = nomeDaRighe(righe);
   if (!r || r.s < SOGLIA) {
     scan.ultimo = null;
     $('mirino').classList.remove('letto');
-    stato('Letto <q>' + esc(testo.slice(0, 40)) + '</q>, nessuna carta con questo nome');
+    stato(codice ? 'Edizione ' + esc(codice.set.toUpperCase()) + ' letta, il numero non ancora'
+      : 'Letto <q>' + esc(testo.slice(0, 40)) + '</q>, nessuna carta con questo nome');
     return;
   }
   const v = indice.voci[r.i];
@@ -409,7 +537,8 @@ function mostra(id) {
   if (id === 'scan') { avviaFotocamera(); } else { fermaFotocamera(); }
 }
 
-async function apriCarta(voce, daStoria = false) {
+/** letta: la stampa gia' trovata dal codice, se la carta arriva da li'. */
+async function apriCarta(voce, daStoria = false, letta = null) {
   const nomeEn = indice.en[voce.e];
   vista.voce = voce;
   vista.stampato = false;
@@ -445,6 +574,13 @@ async function apriCarta(voce, daStoria = false) {
     return;
   }
   if (vista.voce !== voce) return;
+  if (letta) {
+    if (!stampe.some((c) => c.id === letta.id)) stampe = [letta, ...stampe];
+    // La scheda aperta dal codice era la numero 0 di un elenco di una: ora ha il suo posto.
+    if (history.state && history.state.s === 'stampa') {
+      history.replaceState({ ...history.state, i: stampe.findIndex((c) => c.id === letta.id) }, '');
+    }
+  }
   if (!stampe.length) { $('carta-stato').textContent = 'Nessuna stampa trovata su Scryfall.'; return; }
   vista.stampe = stampe;
   $('oracle').innerHTML = htmlTesto(stampe[0], false);
@@ -893,8 +1029,9 @@ function avvio() {
     $('alfabeto').hidden = true;
   }
   stato('Carico l\'elenco dei nomi…');
+  caricaSigle().catch(() => {});   // senza, si legge solo il nome
   caricaIndice().then(() => {
-    stato(nativo() ? 'Metti il nome della carta nella fascia' : '');
+    stato(nativo() ? INVITO : '');
     if ($('campo').value) mostraSuggerimenti();
   }).catch(() => {
     stato('Elenco dei nomi non disponibile. Serve la connessione la prima volta.', 'errore');
