@@ -444,7 +444,7 @@ function valutaCodice(righe, altezze) {
   $('mirino').classList.toggle('letto', !!(s && n));
   if (!s) { stato('Numero ' + n.k + ' letto, l\'edizione non ancora' + consiglio); return true; }
   if (!n) { stato('Codice ' + esc(sigla) + ': nessuna carta con questo numero' + consiglio); return true; }
-  stato(esc(sigla + ' ' + n.k) + consiglio);
+  stato(esc(sigla + ' ' + n.k));
 
   // La carta si chiede gia' alla prima lettura, cosi' alla conferma e' pronta.
   const c = { set: s.v.set, lang: s.v.lang, cn: n.k };
