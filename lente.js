@@ -14,7 +14,7 @@ const ALFABETI = [
   { id: 'KOREAN', etichetta: '한글', nome: 'coreano' },
 ];
 const SOGLIA = 0.8;          // somiglianza minima fra testo letto e nome
-const PAUSA_LETTURA = 300;   // ms fra una lettura e la successiva
+const PAUSA_LETTURA = 150;   // ms fra una lettura e la successiva
 
 const $ = (id) => document.getElementById(id);
 // Versione: il numero del ?v=N con cui il workflow carica questo file (uno per
@@ -209,18 +209,48 @@ function mostraAlfabeto() {
   $('alfabeto').setAttribute('aria-label', 'Alfabeto da leggere: ' + a.nome);
 }
 
+/* Chiedendo solo "posteriore" Chrome apre la prima che trova, e sul Galaxy A25 e' il
+   grandangolo: 8 MP, fuoco fisso, niente torcia. La principale e' quella con piu' pixel.
+   Le capacita' si vedono solo a permesso gia' dato: prima, si torna null. */
+async function fotocameraPrincipale() {
+  const tutte = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.getCapabilities);
+  const px = (d) => { const c = d.getCapabilities(); return ((c.width && c.width.max) || 0) * ((c.height && c.height.max) || 0); };
+  const dietro = tutte.filter((d) => (d.getCapabilities().facingMode || []).includes('environment') && px(d));
+  return dietro.length ? dietro.sort((a, b) => px(b) - px(a))[0].deviceId : null;
+}
+function apriFlusso(id) {
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    // Pieno formato 4:3: il codice in basso a sinistra e' alto poco piu' di un
+    // millimetro, e a 1920x1080 arrivano solo 12 pixel per millimetro (qui 20).
+    video: {
+      ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: 'environment' } }),
+      width: { ideal: 3264 }, height: { ideal: 2448 },
+    },
+  });
+}
+
 async function avviaFotocamera() {
-  if (!nativo() || scan.flusso) return;
+  if (!nativo() || scan.flusso || scan.apre) return;
+  scan.apre = true;              // l'apertura e' lenta: mai due insieme
   try {
-    scan.flusso = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      // Pieno formato 4:3: il codice in basso a sinistra e' alto poco piu' di un
-      // millimetro, e a 1920x1080 arrivano solo 12 pixel per millimetro (qui 20).
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 3264 }, height: { ideal: 2448 } },
-    });
+    let id = await fotocameraPrincipale().catch(() => null);
+    let flusso = await apriFlusso(id);
+    if (!id) {
+      id = await fotocameraPrincipale().catch(() => null);
+      if (id && flusso.getVideoTracks()[0].getSettings().deviceId !== id) {
+        flusso.getTracks().forEach((t) => t.stop());
+        flusso = await apriFlusso(id);
+      }
+    }
+    // Nel frattempo si puo' essere passati a un'altra schermata
+    if ($('scan').hidden || document.hidden) { flusso.getTracks().forEach((t) => t.stop()); return; }
+    scan.flusso = flusso;
   } catch (e) {
     stato('Fotocamera non disponibile. Consenti l\'accesso in Impostazioni › App › Lente › Autorizzazioni, poi riapri l\'app.', 'errore');
     return;
+  } finally {
+    scan.apre = false;
   }
   const v = $('video');
   v.srcObject = scan.flusso;
@@ -230,6 +260,7 @@ async function avviaFotocamera() {
   $('torcia').hidden = !cap.torch;
   if (scan.torcia && cap.torch) traccia.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
   scan.attiva = true;
+  azzeraVoti();
   pianifica();
 }
 
@@ -264,6 +295,7 @@ function ritaglio() {
   const c = ritaglio.tela || (ritaglio.tela = document.createElement('canvas'));
   c.width = Math.round(larg);
   c.height = Math.round(sh * larg / sw);
+  ritaglio.scala = sw / larg;    // pixel del sensore per pixel della tela
   c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.88).split(',')[1];
 }
@@ -278,9 +310,14 @@ async function leggi() {
     const { uri } = await fs.writeFile({ path: 'lente-lettura.jpg', data: dati, directory: 'CACHE' });
     const ris = await ocr.processImage({ path: uri, script: ALFABETI[alfabeto].id });
     if (!scan.attiva) return;
-    const righe = [];
-    for (const b of ris.blocks || []) for (const l of b.lines || []) righe.push(l.text);
-    valuta(righe);
+    const righe = [], altezze = [];
+    for (const b of ris.blocks || []) {
+      for (const l of b.lines || []) {
+        righe.push(l.text);
+        altezze.push(l.boundingBox ? (l.boundingBox.bottom - l.boundingBox.top) * ritaglio.scala : 0);
+      }
+    }
+    valuta(righe, altezze);
   } catch (e) {
     stato('Lettura non riuscita: ' + esc(e.message || e), 'errore');
   } finally {
@@ -293,7 +330,14 @@ async function leggi() {
    Dice edizione, numero e lingua, quindi porta dritto alla stampa esatta. Lo hanno
    le carte da Magic 2015 in poi; dal 2023 la prima riga e' "U 0097", senza totale. */
 
-const INVITO = 'Metti nella fascia il nome, o il codice in basso a sinistra';
+let modo = localStorage.getItem('lente-modo') === 'codice' ? 'codice' : 'nome';
+function invito() {
+  return modo === 'codice' ? 'Metti nella fascia il codice in basso a sinistra' : 'Metti nella fascia il nome della carta';
+}
+function mostraModo() {
+  $('scan').classList.toggle('codice', modo === 'codice');
+  for (const b of $('modo').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.modo === modo));
+}
 // Sigle stampate, non quelle ISO: spagnolo SP, giapponese JP, cinese CS e CT.
 const LINGUE_CODICE = {
   EN: 'en', IT: 'it', FR: 'fr', DE: 'de', SP: 'es', ES: 'es', PT: 'pt', JP: 'ja', JA: 'ja',
@@ -314,6 +358,7 @@ async function caricaSigle() {
   sigle.totali = tutte;
 }
 function siglaDaTesto(t) {
+  if (!sigle.totali) return null;
   if (t.toLowerCase() in sigle.totali) return t.toLowerCase();
   const simili = sigle.perForma.get(forma(t)) || [];
   return simili.length === 1 ? simili[0] : null;
@@ -345,38 +390,71 @@ function numeroDaRiga(riga) {
   return null;
 }
 
-function codiceDaRighe(righe) {
-  if (!sigle.totali) return null;
-  let s = null, n = null;
-  for (const r of righe) { s = s || setDaRiga(r); n = n || numeroDaRiga(r); }
-  if (!s) return null;
-  return { ...s, ...(n && n.cn ? n : { cn: 0, totale: 0, pedina: false }) };
+/* Dal vivo il testo e' minuscolo e ogni fotogramma sbaglia qualcosa di diverso
+   ("0044" + "MAT EN", poi "6044", poi solo "0044"): sigla e numero si votano
+   separatamente sugli ultimi secondi, e a decidere e' che la carta esista. */
+const FINESTRA_VOTI = 5000;      // ms
+const TROPPO_VICINO = 44;        // px: a distanza giusta il codice e' alto 25-34
+const voti = { set: [], cn: [], assenti: new Set() };
+
+function azzeraVoti() {
+  voti.set = [];
+  voti.cn = [];
+  voti.assenti.clear();
+}
+/** I valori piu' votati, a pari voti il piu' recente: [{ k, v, n }]. */
+function classifica(lista) {
+  const m = new Map();
+  for (const x of lista) {
+    const y = m.get(x.k) || { k: x.k, n: 0 };
+    y.n++; y.v = x.v; y.t = x.t;
+    m.set(x.k, y);
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n || y.t - x.t);
 }
 
-/** Restituisce true se nella fascia c'e' un codice completo di numero. Senza numero
-    non basta: "Domesticated Hydra" comincia come "DOM ES", e centinaia di altri nomi. */
-function valutaCodice(c) {
-  if (!c || !c.cn) return false;
-  const nome = c.set.toUpperCase() + ' ' + c.cn;
-  if (c.pedina) {
-    scan.ultimo = null;
-    $('mirino').classList.remove('letto');
-    stato('Codice ' + esc(nome) + ': è una pedina, Lente non le cerca');
+/** true se nella fascia c'e' un codice (conta il numero: la sigla da sola non basta,
+    "Domesticated Hydra" comincia come "DOM ES", e cosi' centinaia di altri nomi). */
+function valutaCodice(righe, altezze) {
+  if (!sigle.totali) return false;
+  const t = Date.now();
+  let alto = 0, pedina = false;
+  righe.forEach((r, i) => {
+    const s = setDaRiga(r), n = numeroDaRiga(r);
+    if (s) voti.set.push({ k: s.set + '/' + s.lang, v: s, t });
+    if (n && n.cn) {
+      if (n.pedina) pedina = true;
+      else voti.cn.push({ k: n.cn, v: n, t });
+    }
+    if (s || n) alto = Math.max(alto, altezze[i] || 0);
+  });
+  voti.set = voti.set.filter((x) => t - x.t < FINESTRA_VOTI);
+  voti.cn = voti.cn.filter((x) => t - x.t < FINESTRA_VOTI);
+  const s = classifica(voti.set)[0];
+  if (pedina && s) {
+    stato('Codice di una pedina: Lente cerca solo le carte');
     return true;
   }
-  const k = 'codice:' + c.set + '/' + c.cn + '/' + c.lang;
-  scan.volte = scan.ultimo === k ? scan.volte + 1 : 1;
-  scan.ultimo = k;
-  $('mirino').classList.add('letto');
-  stato(esc(nome));
+  if (!voti.cn.length) return false;
+
+  scan.ultimo = null;            // un nome letto prima non vale piu'
+  const consiglio = alto > TROPPO_VICINO ? '. Allontana un po\' la carta' : '';
+  const sigla = s ? s.v.set.toUpperCase() : '';
+  const n = classifica(voti.cn).find((x) => !s || !voti.assenti.has(s.v.set + '/' + x.k));
+  $('mirino').classList.toggle('letto', !!(s && n));
+  if (!s) { stato('Numero ' + n.k + ' letto, l\'edizione non ancora' + consiglio); return true; }
+  if (!n) { stato('Codice ' + esc(sigla) + ': nessuna carta con questo numero' + consiglio); return true; }
+  stato(esc(sigla + ' ' + n.k) + consiglio);
+
   // La carta si chiede gia' alla prima lettura, cosi' alla conferma e' pronta.
+  const c = { set: s.v.set, lang: s.v.lang, cn: n.k };
   const richiesta = cartaDaCodice(c);
-  // Due letture uguali di fila; tre se il totale stampato non e' quello del set.
+  // Due voti a testa; tre al numero se il totale stampato non e' quello del set.
   const totale = sigle.totali[c.set];
-  if (scan.volte < (c.totale && totale && c.totale !== totale ? 3 : 2)) return true;
+  const pronta = s.n >= 2 && n.n >= (n.v.totale && totale && n.v.totale !== totale ? 3 : 2);
   richiesta.then((trovata) => {
-    if (!scan.attiva || scan.ultimo !== k) return;
-    if (!trovata) { stato('Codice ' + esc(nome) + ': nessuna carta con questo numero'); return; }
+    if (!trovata) { voti.assenti.add(c.set + '/' + c.cn); return; }
+    if (!pronta || !scan.attiva) return;
     if (navigator.vibrate) navigator.vibrate(30);
     apriDaCodice(trovata, c.lang);
   }).catch(() => stato('Scryfall non risponde. Controlla la connessione e riprova.', 'errore'));
@@ -412,21 +490,29 @@ async function apriDaCodice({ c, loc }, lang) {
   apriStampa(0);
 }
 
-function valuta(righe) {
+function valuta(righe, altezze = []) {
   const testo = righe.join(' ').trim();
   if (!testo) {
     scan.ultimo = null;
     $('mirino').classList.remove('letto');
-    stato(INVITO);
+    stato(invito());
     return;
   }
-  const codice = codiceDaRighe(righe);
-  if (valutaCodice(codice)) return;
+  if (valutaCodice(righe, altezze)) return;
+  const sigla = righe.map(setDaRiga).find(Boolean);
+  if (modo === 'codice') {
+    // Ingrandita, la fascia vede un pezzo di carta: un nome qui sarebbe un caso.
+    scan.ultimo = null;
+    $('mirino').classList.remove('letto');
+    stato(sigla ? 'Edizione ' + esc(sigla.set.toUpperCase()) + ' letta, il numero non ancora'
+      : 'Qui non leggo un codice. Le carte prima del 2015 non lo hanno: passa a Nome');
+    return;
+  }
   const r = nomeDaRighe(righe);
   if (!r || r.s < SOGLIA) {
     scan.ultimo = null;
     $('mirino').classList.remove('letto');
-    stato(codice ? 'Edizione ' + esc(codice.set.toUpperCase()) + ' letta, il numero non ancora'
+    stato(sigla ? 'Edizione ' + esc(sigla.set.toUpperCase()) + ' letta, il numero non ancora'
       : 'Letto <q>' + esc(testo.slice(0, 40)) + '</q>, nessuna carta con questo nome');
     return;
   }
@@ -1031,7 +1117,7 @@ function avvio() {
   stato('Carico l\'elenco dei nomi…');
   caricaSigle().catch(() => {});   // senza, si legge solo il nome
   caricaIndice().then(() => {
-    stato(nativo() ? INVITO : '');
+    stato(nativo() ? invito() : '');
     if ($('campo').value) mostraSuggerimenti();
   }).catch(() => {
     stato('Elenco dei nomi non disponibile. Serve la connessione la prima volta.', 'errore');
@@ -1052,6 +1138,19 @@ function avvio() {
     localStorage.setItem('lente-alfabeto', ALFABETI[alfabeto].id);
     mostraAlfabeto();
     scan.ultimo = null;
+  });
+  $('modo').hidden = !nativo();
+  mostraModo();
+  $('modo').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-modo]');
+    if (!b || b.dataset.modo === modo) return;
+    modo = b.dataset.modo;
+    localStorage.setItem('lente-modo', modo);
+    mostraModo();
+    azzeraVoti();
+    scan.ultimo = null;
+    $('mirino').classList.remove('letto');
+    stato(invito());
   });
   $('torcia').addEventListener('click', () => {
     scan.torcia = !scan.torcia;

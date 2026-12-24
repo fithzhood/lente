@@ -55,6 +55,18 @@ button, input, a { font: inherit; color: inherit; }
   position: absolute; top: calc(39% + 14px); left: 7%; right: 7%; margin: 0;
   text-align: center; min-height: 1.4em; text-shadow: 0 1px 3px #000;
 }
+/* Che cosa si inquadra. In "codice" il video e' ingrandito attorno alla fascia: il
+   codice la riempie restando alla distanza in cui l'autofocus lavora (oltre 10 cm). */
+#scan { overflow: hidden; }
+#video { transform-origin: 50% 34.5%; }
+#scan.codice #video { transform: scale(2.2); }
+.modo {
+  position: absolute; left: 50%; bottom: calc(var(--basso) + 104px); transform: translateX(-50%);
+  display: flex; padding: 3px; border-radius: 25px; background: rgba(18, 19, 22, .82);
+  border: 1px solid rgba(255, 255, 255, .18);
+}
+.modo button { min-width: 96px; height: 44px; border: 0; border-radius: 22px; background: none; color: var(--carta); }
+.modo button[aria-checked="true"] { background: var(--mirino); color: #0b1020; font-weight: 600; }
 .stato q { color: var(--grafite); quotes: "«" "»"; }
 .stato.errore { color: var(--avviso); }
 

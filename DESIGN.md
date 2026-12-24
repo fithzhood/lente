@@ -32,7 +32,7 @@ con gli angoli smussati. Si capisce da solo che il nome va messo lì.
 ## Tono per momento
 Errore: "Scryfall non risponde. Controlla la connessione e riprova."
 Permesso negato: dice dove riattivare la fotocamera.
-Vuoto: "Metti nella fascia il nome, o il codice in basso a sinistra".
+Vuoto: "Metti nella fascia il nome della carta", o "il codice in basso a sinistra".
 Nessun "!" e nessuna emoji.
 
 ## Stati
@@ -41,5 +41,5 @@ carta trovata. Elenco nomi: caricamento, pronto, non disponibile offline.
 Carta: caricamento stampe, errore di rete, stampa scelta.
 
 ## Default
-Alfabeto dell'OCR: l'ultimo scelto (all'inizio Latino). La lingua del testo
+Alfabeto dell'OCR e Nome/Codice: gli ultimi scelti (all'inizio Latino e Nome). La lingua del testo
 mostrato: oracle inglese; un tocco per vedere quello stampato nella lingua letta.
